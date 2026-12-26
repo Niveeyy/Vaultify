@@ -110,6 +110,10 @@ As of 26 December 2026.
 - The volume no longer resets when switching between local and streamed songs.
 - Automatic updates come from this fork, so the original app no longer replaces it.
 
+### 🛠️ Ready for the next release
+
+- **Stream Deck plugin:** one key for pause, next song and starting over, with the cover on it, keys for volume, shuffle, repeat, likes and a sleep timer, and keys with pictures that start an artist or a playlist, your own artist profile included. [How to install it](contrib/streamdeck/README.md).
+
 ### 📦 New in 1.0.0
 
 **New:**

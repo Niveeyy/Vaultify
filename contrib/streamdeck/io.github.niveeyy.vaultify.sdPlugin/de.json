@@ -1,0 +1,63 @@
+{
+  "Name": "Vaultify",
+  "Description": "Steuert Vaultify: Wiedergabe, Lautstärke, Zufall, Wiederholen, Künstler und Playlists.",
+  "io.github.niveeyy.vaultify.play-pause": {
+    "Name": "Wiedergabe/Pause",
+    "Tooltip": "Einmal tippen: Wiedergabe oder Pause, zweimal: nächster Song, dreimal: Song von vorn"
+  },
+  "io.github.niveeyy.vaultify.next": {
+    "Name": "Nächster Song",
+    "Tooltip": "Wechselt zum nächsten Song"
+  },
+  "io.github.niveeyy.vaultify.previous": {
+    "Name": "Vorheriger Song",
+    "Tooltip": "Startet den Song von vorn oder wechselt zum vorherigen"
+  },
+  "io.github.niveeyy.vaultify.volume-up": {
+    "Name": "Lauter",
+    "Tooltip": "Macht lauter, gedrückt halten für mehr"
+  },
+  "io.github.niveeyy.vaultify.volume-down": {
+    "Name": "Leiser",
+    "Tooltip": "Macht leiser, gedrückt halten für mehr"
+  },
+  "io.github.niveeyy.vaultify.mute": {
+    "Name": "Stumm",
+    "Tooltip": "Schaltet stumm oder den Ton wieder ein"
+  },
+  "io.github.niveeyy.vaultify.volume": {
+    "Name": "Multimedia",
+    "Tooltip": "Drehen für Lautstärke oder Song, drücken für Pause, berühren für stumm",
+    "Encoder": {
+      "TriggerDescription": {
+        "Rotate": "Lautstärke oder Song",
+        "Push": "Wiedergabe/Pause",
+        "Touch": "Stumm"
+      }
+    }
+  },
+  "io.github.niveeyy.vaultify.repeat": {
+    "Name": "Wiederholen",
+    "Tooltip": "Wiederholen aus, alles oder nur dieser Song"
+  },
+  "io.github.niveeyy.vaultify.shuffle": {
+    "Name": "Zufällige Wiedergabe",
+    "Tooltip": "Schaltet die zufällige Wiedergabe ein oder aus"
+  },
+  "io.github.niveeyy.vaultify.like": {
+    "Name": "Gefällt mir",
+    "Tooltip": "Fügt den Song zu deinen Lieblingssongs hinzu oder entfernt ihn"
+  },
+  "io.github.niveeyy.vaultify.sleep": {
+    "Name": "Sleep-Timer",
+    "Tooltip": "Pausiert die Musik nach einer Weile"
+  },
+  "io.github.niveeyy.vaultify.artist": {
+    "Name": "Künstler starten",
+    "Tooltip": "Spielt einen Künstler ab"
+  },
+  "io.github.niveeyy.vaultify.playlist": {
+    "Name": "Playlist starten",
+    "Tooltip": "Spielt eine Playlist ab"
+  }
+}

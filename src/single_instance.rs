@@ -34,6 +34,8 @@ const OK_REPLY: &str = "ok";
 const NOW_REPLY: &str = "now ";
 /// The reply to `devices`, before the snapshot.
 const DEVICES_REPLY: &str = "devices ";
+/// The reply to `library`, before the snapshot.
+const LIBRARY_REPLY: &str = "library ";
 
 pub enum Outcome {
     /// This process is the only instance. Hold the guard until it exits.
@@ -74,6 +76,11 @@ pub enum ControlCommand {
     ToggleSaved,
     /// Play a `spotify:` URI: a track, album, playlist, artist, or show.
     PlayUri(String),
+    /// The same, shuffled or in order, whatever was chosen for it before.
+    PlayUriShuffled {
+        uri: String,
+        shuffle: bool,
+    },
     /// Search Spotify for a track, album, artist, or playlist, and play the
     /// best match.
     PlaySearch {
@@ -88,6 +95,9 @@ pub enum ControlCommand {
     /// Refresh the device list. Sent by the `devices` read, which answers
     /// from a snapshot that is only as fresh as the app's last look.
     RefreshDevices,
+    /// Write the library snapshot again. Sent by the `library` read, which
+    /// answers from the last one.
+    RefreshLibrary,
 }
 
 /// Marks this process as the running instance until dropped.
@@ -100,6 +110,8 @@ pub struct Guard {
     now_playing: std::sync::Arc<std::sync::Mutex<String>>,
     /// Last Spotify Connect device snapshot, as one line of JSON.
     devices: std::sync::Arc<std::sync::Mutex<String>>,
+    /// Last snapshot of the playlists and artists, as one line of JSON.
+    library: std::sync::Arc<std::sync::Mutex<String>>,
 }
 
 impl Guard {
@@ -109,6 +121,7 @@ impl Guard {
             commands: Default::default(),
             now_playing: std::sync::Arc::new(std::sync::Mutex::new(NOTHING_PLAYING.to_owned())),
             devices: std::sync::Arc::new(std::sync::Mutex::new(NO_DEVICES.to_owned())),
+            library: std::sync::Arc::new(std::sync::Mutex::new(EMPTY_LIBRARY.to_owned())),
         }
     }
 
@@ -126,6 +139,11 @@ impl Guard {
     pub fn devices_slot(&self) -> std::sync::Arc<std::sync::Mutex<String>> {
         std::sync::Arc::clone(&self.devices)
     }
+
+    /// The slot the app writes the playlists and artists into.
+    pub fn library_slot(&self) -> std::sync::Arc<std::sync::Mutex<String>> {
+        std::sync::Arc::clone(&self.library)
+    }
 }
 
 /// Snapshot value reported when nothing is playing.
@@ -133,6 +151,12 @@ pub const NOTHING_PLAYING: &str = "stopped";
 
 /// Device snapshot used before loading and when Spotify reports no devices.
 pub const NO_DEVICES: &str = "[]";
+
+/// Library snapshot used before the app has written one: a JSON array of
+/// objects with `kind` (`playlist` or `artist`), `name`, `uri` and `image`, a
+/// file or an address, empty without one. Only the Stream Deck plugin in `contrib/streamdeck` reads it, so the command line
+/// has no verb for it.
+pub const EMPTY_LIBRARY: &str = "[]";
 
 /// Where the running instance's lock and channel live: the per-user
 /// runtime directory on Linux (the app's own inside Flatpak), the user's
@@ -165,7 +189,7 @@ pub enum Reply {
     Ok,
     /// The `nowplaying` snapshot: [`NOTHING_PLAYING`], or tab-separated
     /// `state, title, artists, album, position_ms, duration_ms, volume,
-    /// shuffle, repeat, art_url, saved, device`.
+    /// shuffle, repeat, art_url, saved, device, art_file`.
     NowPlaying(String),
     /// The `devices` snapshot: a JSON array of objects with `id`, `name`,
     /// `kind`, and `active`, or [`NO_DEVICES`]. JSON safely carries free-text
@@ -226,6 +250,7 @@ fn claim(
         std::sync::Arc::clone(&guard.commands),
         std::sync::Arc::clone(&guard.now_playing),
         std::sync::Arc::clone(&guard.devices),
+        std::sync::Arc::clone(&guard.library),
         waker.clone(),
     );
     match slot.claim(&request, handler) {
@@ -254,6 +279,7 @@ fn handler(
     commands: std::sync::Arc<std::sync::Mutex<Vec<ControlCommand>>>,
     now_playing: std::sync::Arc<std::sync::Mutex<String>>,
     devices: std::sync::Arc<std::sync::Mutex<String>>,
+    library: std::sync::Arc<std::sync::Mutex<String>>,
     waker: crate::backend::Waker,
 ) -> impl FnMut(&str) -> Option<String> + Send + 'static {
     move |request| {
@@ -284,6 +310,11 @@ fn handler(
                 queue(ControlCommand::RefreshDevices);
                 Some(format!("{DEVICES_REPLY}{snapshot}"))
             }
+            Request::Library => {
+                let snapshot = library.lock().unwrap_or_else(|p| p.into_inner()).clone();
+                queue(ControlCommand::RefreshLibrary);
+                Some(format!("{LIBRARY_REPLY}{snapshot}"))
+            }
         }
     }
 }
@@ -294,6 +325,7 @@ enum Request {
     Command(ControlCommand),
     NowPlaying,
     Devices,
+    Library,
 }
 
 /// Reads one request line, the channel having already checked and removed
@@ -331,7 +363,17 @@ fn parse(line: &str) -> Option<Request> {
             ControlCommand::SetRepeat(crate::player::RepeatMode::Track)
         }
         ("save-toggle", None) => ControlCommand::ToggleSaved,
-        ("play-uri", Some(uri)) => ControlCommand::PlayUri(spotify_uri(uri)?),
+        ("play-uri", Some(argument)) => match argument.split_once(' ') {
+            None => ControlCommand::PlayUri(spotify_uri(argument)?),
+            Some((uri, mode)) => ControlCommand::PlayUriShuffled {
+                uri: spotify_uri(uri)?,
+                shuffle: match mode {
+                    "shuffled" => true,
+                    "in-order" => false,
+                    _ => return None,
+                },
+            },
+        },
         ("play-search", Some(argument)) => {
             let (kind, query) = argument.split_once(' ')?;
             if !matches!(kind, "track" | "album" | "artist" | "playlist") {
@@ -346,15 +388,17 @@ fn parse(line: &str) -> Option<Request> {
         ("transfer", Some(id)) => ControlCommand::Transfer(device_id(id)?),
         ("nowplaying", None) => return Some(Request::NowPlaying),
         ("devices", None) => return Some(Request::Devices),
+        ("library", None) => return Some(Request::Library),
         _ => return None,
     };
     Some(Request::Command(command))
 }
 
-/// Validates the scheme, length, and characters of a Spotify URI received over
-/// the control channel.
+/// Validates the scheme, length, and characters of a Spotify URI, or of one
+/// of the listener's own artist profiles, received over the control channel.
 fn spotify_uri(text: &str) -> Option<String> {
-    let shaped = text.starts_with("spotify:")
+    let known = text.starts_with("spotify:") || text.starts_with(crate::artist_profile::URI_PREFIX);
+    let shaped = known
         && text.len() <= 128
         && text
             .chars()
@@ -449,6 +493,21 @@ mod tests {
             ))
         );
         assert_eq!(
+            command("play-uri spotify:playlist:pl1 shuffled"),
+            Some(ControlCommand::PlayUriShuffled {
+                uri: "spotify:playlist:pl1".to_owned(),
+                shuffle: true,
+            })
+        );
+        assert_eq!(
+            command("play-uri spotify:playlist:pl1 in-order"),
+            Some(ControlCommand::PlayUriShuffled {
+                uri: "spotify:playlist:pl1".to_owned(),
+                shuffle: false,
+            })
+        );
+        assert_eq!(command("play-uri spotify:playlist:pl1 maybe"), None);
+        assert_eq!(
             command("transfer a1b2c3d4e5"),
             Some(ControlCommand::Transfer("a1b2c3d4e5".to_owned()))
         );
@@ -462,6 +521,14 @@ mod tests {
         );
         assert!(matches!(parse("nowplaying"), Some(Request::NowPlaying)));
         assert!(matches!(parse("devices"), Some(Request::Devices)));
+        assert!(matches!(parse("library"), Some(Request::Library)));
+        // The listener's own artist profile plays like any other artist.
+        assert_eq!(
+            command("play-uri spotifast-local-artist:00ff00ff00ff00ff"),
+            Some(ControlCommand::PlayUri(
+                "spotifast-local-artist:00ff00ff00ff00ff".to_owned()
+            ))
+        );
     }
 
     #[test]
