@@ -260,7 +260,8 @@ pub fn playing_cover(
 
 /// Paints `cover`'s artwork from a copy scaled on the CPU to the pixels it
 /// covers, so the GPU holds no more than the screen shows and fine detail
-/// survives. Artwork that is not fetched over the network is drawn as it is.
+/// survives. A picture the artwork loader does not answer for, such as one
+/// embedded in the app, is drawn as it is.
 fn paint_cover_url(
     ui: &Ui,
     cover: CoverAt<'_>,
@@ -287,7 +288,7 @@ fn cover_copy(
         art.touch(url);
     }
     let rect = Rect::from_min_size(pos2(0.0, 0.0), size);
-    let scaled = (url.starts_with("https://") || url.starts_with("http://"))
+    let scaled = crate::images::is_art(url)
         .then(|| crate::images::scaled_uri(url, cover_copy_pixels(ui, rect)));
     let uri = scaled.as_deref().unwrap_or(url);
     let image = egui::Image::new(uri)
@@ -5843,6 +5844,57 @@ mod tests {
             adder_avatar_rect(cell, true, 18.0),
             Rect::from_min_size(pos2(212.0, 7.0), vec2(18.0, 18.0))
         );
+    }
+
+    /// A cover from a local file is often 3000 pixels wide, 48 MB on the
+    /// GPU. It is scaled to the pixels it covers like any other.
+    #[test]
+    fn a_local_cover_is_uploaded_at_the_size_it_is_drawn() {
+        let dir = std::env::temp_dir().join(format!("spotifast-local-size-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let picture = dir.join("cover.png");
+        image::RgbImage::from_pixel(1600, 900, image::Rgb([20, 30, 40]))
+            .save(&picture)
+            .unwrap();
+        let url = crate::local_tags::art_url(&picture);
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(1)
+            .enable_all()
+            .build()
+            .unwrap();
+        let art = crate::images::ArtLoader::new(
+            crate::http::plain_client(),
+            runtime.handle().clone(),
+            dir.join("cache"),
+        );
+        let ctx = egui::Context::default();
+        egui_extras::install_image_loaders(&ctx);
+        ctx.add_bytes_loader(std::sync::Arc::new(art.clone()));
+        ctx.add_image_loader(std::sync::Arc::new(art.scaler()));
+        let palette = theme::Palette::dark();
+        let started = std::time::Instant::now();
+        while !art.has_copy(&url) {
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(20),
+                "the cover never loaded"
+            );
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| {
+                let rect = Rect::from_min_size(pos2(0.0, 0.0), vec2(148.0, 148.0));
+                paint_cover(ui, &palette, Some(&url), rect, 6.0, Icon::Disc, Some(&art));
+            });
+            output.textures_delta.clear();
+            std::thread::sleep(std::time::Duration::from_millis(1));
+        }
+        let manager = ctx.tex_manager();
+        let sizes: Vec<_> = manager
+            .read()
+            .allocated()
+            .filter(|(_, meta)| meta.name.starts_with(&url))
+            .map(|(_, meta)| meta.resolution)
+            .collect();
+        assert_eq!(sizes, [[285, 160]]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     /// Covers are painted well below their pixel size, so they are sampled

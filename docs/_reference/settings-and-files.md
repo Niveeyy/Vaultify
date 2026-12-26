@@ -203,6 +203,8 @@ compact rows and softened placeholders keep using 64-pixel thumbnails. Up to 64
 softened 256-pixel covers may be retained in addition to the existing artwork
 budget, and their downloaded image bytes are released after decoding. A failed
 cache write does not prevent the downloaded image from being displayed.
+Covers of local files are scaled to the size they are drawn at before they
+reach the graphics card, as streamed covers are.
 Softened previews reuse egui's decoded artwork after its encoded bytes have
 been released, without repeatedly reading the disk cache or downloading again.
 
