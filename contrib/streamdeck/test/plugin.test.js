@@ -9,6 +9,7 @@ import { test } from "node:test";
 
 const plugin = new URL("../io.github.niveeyy.vaultify.sdPlugin/", import.meta.url);
 const { Unavailable, library, nowPlaying, send } = await import(new URL("bin/channel.js", plugin));
+const { look } = await import(new URL("bin/pictures.js", plugin));
 const { playVerb, uriFrom } = await import(new URL("bin/target.js", plugin));
 const { wrap } = await import(new URL("bin/images.js", plugin));
 
@@ -57,7 +58,7 @@ test("no running copy and a declined verb are told apart from an answer", async 
 
 test("reads what is playing, from Vaultify 1.0.0 too", async (t) => {
   const old = "now playing\tGo\tThe Band\tFirst\t20000\t200000\t35\ton\ttrack\thttps://i.scdn.co/image/abc\tyes\tVaultify";
-  const read = { playing: true, title: "Go", volume: 35, repeat: "track", artUrl: "https://i.scdn.co/image/abc" };
+  const read = { playing: true, title: "Go", volume: 35, shuffle: true, repeat: "track", saved: true, artUrl: "https://i.scdn.co/image/abc" };
   const before = await vaultify(t, { nowplaying: old });
   assert.deepEqual(await nowPlaying(before.dir), { ...read, artFile: "" });
   const after = await vaultify(t, { nowplaying: `${old}\tC:\\art\\1.jpg` });
@@ -92,6 +93,31 @@ test("a key plays its choice, then the listener's own name, then a search", asyn
   assert.equal(await playVerb("playlist", { text: " gym " }, own), "play-uri spotify:playlist:mine");
   assert.equal(await playVerb("artist", { text: "Soda\n Stereo" }, own), "play-search artist Soda Stereo");
   assert.equal(await playVerb("artist", {}, own), null);
+});
+
+test("a start key shows its own picture, or the one Spotify gives for a link", async (t) => {
+  const file = new URL("imgs/plugin.png", plugin).pathname;
+  const own = async () => [{ kind: "artist", name: "Me", uri: "spotifast-local-artist:00ff", image: file }];
+  const mine = await look("artist", { text: "me" }, own);
+  assert.equal(mine.name, "Me");
+  assert.match(mine.image, /^data:image\/png;base64,/);
+
+  const asked = [];
+  t.mock.method(globalThis, "fetch", async (url) => {
+    asked.push(url);
+    return url.includes("oembed")
+      ? Response.json({ title: "Late night", thumbnail_url: "https://i.scdn.co/image/x" })
+      : new Response(Uint8Array.of(0xff, 0xd8, 0xff));
+  });
+  const linked = await look("playlist", { text: "https://open.spotify.com/intl-de/playlist/abc?si=1" }, async () => []);
+  assert.deepEqual(linked, { name: "Late night", image: "data:image/jpeg;base64,/9j/" });
+  assert.deepEqual(asked, [
+    "https://open.spotify.com/oembed?url=https%3A%2F%2Fopen.spotify.com%2Fplaylist%2Fabc",
+    "https://i.scdn.co/image/x",
+  ]);
+  // A name nobody knows asks nobody.
+  assert.deepEqual(await look("artist", { text: "Nobody" }, own), { name: "", image: "" });
+  assert.equal(asked.length, 2);
 });
 
 test("names are broken into two short lines", () => {

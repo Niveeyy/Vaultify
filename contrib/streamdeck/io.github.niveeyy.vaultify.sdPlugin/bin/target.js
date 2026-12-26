@@ -11,6 +11,13 @@ export function uriFrom(text) {
   return URI.test(text) ? text : null;
 }
 
+/** Whether `entry` is what a key is set to. */
+export function names(entry, kind, settings) {
+  const text = (settings.text ?? "").trim();
+  const uri = settings.uri || uriFrom(text);
+  return uri ? entry.uri === uri : Boolean(text) && entry.kind === kind && same(entry.name, text);
+}
+
 const same = (a, b) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
 /**
@@ -24,7 +31,7 @@ export async function playVerb(kind, settings, library) {
   if (!text) return null;
   const uri = uriFrom(text);
   if (uri) return `play-uri ${uri}`;
-  const own = (await library()).find((entry) => entry.kind === kind && same(entry.name, text));
+  const own = (await library()).find((entry) => names(entry, kind, settings));
   if (own) return `play-uri ${own.uri}`;
   return `play-search ${kind} ${text.replace(/\s+/g, " ").slice(0, 200)}`;
 }

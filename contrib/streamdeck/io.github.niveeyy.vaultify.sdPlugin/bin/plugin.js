@@ -3,30 +3,36 @@
 // WebSocket protocol directly and needs nothing but the Node.js that Stream
 // Deck brings.
 
-import { readFile } from "node:fs/promises";
 import { library, nowPlaying, send } from "./channel.js";
-import { dataUri, key, wrap } from "./images.js";
+import { coverKey, dataUri, glyph, key, pictureKey, wrap } from "./images.js";
+import { load, look } from "./pictures.js";
 import { playVerb } from "./target.js";
 
 const ID = "io.github.niveeyy.vaultify.";
-/** Percentage points for one press of a volume key and one notch of a dial. */
+/** Defaults for the settings, the same as in ui/settings.js. */
 const KEY_STEP = 5;
 const DIAL_STEP = 2;
+const SLEEP_MINUTES = 30;
 /** How often the keys follow Vaultify, and how often it is looked for. */
 const FOLLOW = 1000;
 const LOOK = 3000;
+/** The time for a second and third tap on the play key. */
+const TAP = 350;
 
 const args = Object.fromEntries(
   process.argv.slice(2).flatMap((arg, i, all) => (arg.startsWith("-") ? [[arg.slice(1), all[i + 1]]] : [])),
 );
 const socket = new WebSocket(`ws://127.0.0.1:${args.port}`);
 const tell = (event, context, payload) => socket.send(JSON.stringify({ event, context, payload }));
+const pause = (ms) => new Promise((done) => setTimeout(done, ms));
 
-/** Keys and dials on screen: context -> { action, settings, drawn }. */
+/** Keys and dials on screen: context -> { action, settings, drawn, found }. */
 const shown = new Map();
 /** What Vaultify last said: undefined while it is not running. */
 let now;
 let cover = { of: "", image: "" };
+/** The sleep timer: when it ends and what ends it. */
+let sleep;
 
 // ---- drawing ---------------------------------------------------------------
 
@@ -39,85 +45,160 @@ function show(context, event, payload) {
   tell(event, context, payload);
 }
 
+const stepOf = ({ step }, normal) => Number(step) || normal;
+
 function draw(context) {
-  const { action, settings } = shown.get(context);
-  const image = (glyph, options) => show(context, "setImage", { image: dataUri(key(glyph, options)) });
+  const { action, settings, found } = shown.get(context);
+  const image = (svg) => show(context, "setImage", { image: dataUri(svg) });
+  const dim = !now;
   switch (action) {
     case "play-pause":
-      image(now?.playing ? "pause" : "play", { cover: now ? cover.image : "", dim: !now });
+      if (now && cover.image) image(coverKey(cover.image, now.playing));
+      else image(key(now?.playing ? "pause" : "play", { dim, lit: now?.playing }));
+      break;
+    case "volume-up":
+      image(key(action, { label: `+${stepOf(settings, KEY_STEP)}` }));
+      break;
+    case "volume-down":
+      image(key(action, { label: `−${stepOf(settings, KEY_STEP)}` }));
+      break;
+    case "mute":
+      image(key("mute", { lit: now?.volume === 0 }));
+      break;
+    case "shuffle":
+      image(key("shuffle", { dim, lit: now?.shuffle }));
       break;
     case "repeat":
-      image("repeat", { dim: !now || now.repeat === "off", badge: now?.repeat === "track" ? "1" : "" });
+      image(key(now?.repeat === "track" ? "repeat-one" : "repeat", { dim, lit: now && now.repeat !== "off" }));
       break;
+    case "like":
+      image(key(now?.saved ? "liked" : "like", { dim, lit: now?.saved }));
+      break;
+    case "sleep": {
+      const left = sleep && Math.max(1, Math.ceil((sleep.ends - Date.now()) / 60_000));
+      image(key("sleep", { lit: Boolean(sleep), label: `${left ?? stepOf(settings, SLEEP_MINUTES)} min` }));
+      break;
+    }
     case "volume":
       show(context, "setFeedback", {
         title: now?.title || "Vaultify",
         value: now ? `${now.volume} %` : "–",
         indicator: now?.volume ?? 0,
+        icon: (now && cover.image) || dataUri(glyph("volume-up", 48)),
       });
       break;
     case "artist":
     case "playlist":
-      show(context, "setTitle", { title: wrap(settings.name ?? "") });
+      image(found?.image ? pictureKey(found.image) : key(action));
+      show(context, "setTitle", { title: wrap(settings.name || found?.name || "") });
       break;
   }
 }
 
-/** The cover as a data URI: Vaultify's own file, or Spotify's address. */
-async function loadCover({ artFile, artUrl }) {
-  const of = artFile || artUrl;
-  if (cover.of === of) return;
-  let bytes;
-  try {
-    if (artFile) {
-      bytes = await readFile(artFile);
-    } else if (artUrl.startsWith("https://")) {
-      const answer = await fetch(artUrl, { signal: AbortSignal.timeout(5000) });
-      if (answer.ok) bytes = Buffer.from(await answer.arrayBuffer());
-    }
-  } catch {
-    // The key goes without a cover until the next song.
+const drawAll = () => [...shown.keys()].forEach(draw);
+
+/** Finds the picture for a start key, asking again while Vaultify loads. */
+async function find(context) {
+  const key = shown.get(context);
+  const { settings } = key;
+  for (const wait of [0, 3000, 10_000]) {
+    await pause(wait);
+    // Gone, or set to something else, which looks for itself.
+    if (shown.get(context) !== key || key.settings !== settings) return;
+    const found = await look(key.action, settings, library);
+    if (shown.get(context) !== key || key.settings !== settings) return;
+    key.found = found;
+    draw(context);
+    if (found.image) return;
   }
-  const type = bytes?.[0] === 0x89 ? "image/png" : "image/jpeg";
-  cover = { of, image: bytes ? `data:${type};base64,${bytes.toString("base64")}` : "" };
+}
+
+/** Takes new settings for a key and redraws it. */
+function set(context, settings) {
+  const key = shown.get(context);
+  key.settings = settings;
+  key.found = undefined;
+  draw(context);
+  if (["artist", "playlist"].includes(key.action) && (settings.uri || settings.text)) find(context);
 }
 
 // ---- following Vaultify ----------------------------------------------------
 
 let timer;
 let following = false;
+let running = false;
 
-/** Reads what is playing, redraws, and comes back while anything shows it. */
+/** Reads what is playing, redraws, and comes back while any key shows. */
 async function follow() {
   clearTimeout(timer);
   if (following) return;
   following = true;
-  let running = true;
+  const before = running;
   try {
     now = (await nowPlaying()) ?? undefined;
-    if (now && [...shown.values()].some(({ action }) => action === "play-pause")) await loadCover(now);
+    running = true;
+    const of = now && (now.artFile || now.artUrl);
+    if (of && of !== cover.of && [...shown.values()].some(({ action }) => ["play-pause", "volume"].includes(action))) {
+      cover = { of, image: await load(of) };
+    }
   } catch {
     now = undefined;
     running = false;
   }
   following = false;
-  for (const context of shown.keys()) draw(context);
+  drawAll();
+  // Vaultify has just started: it may know pictures nobody else does.
+  if (running && !before) {
+    for (const [context, { action, settings, found }] of shown) {
+      if (["artist", "playlist"].includes(action) && !found?.image) set(context, settings);
+    }
+  }
   clearTimeout(timer);
-  const live = [...shown.values()].some(({ action }) => ["play-pause", "repeat", "volume"].includes(action));
-  if (live) timer = setTimeout(follow, running ? FOLLOW : LOOK);
+  if (shown.size) timer = setTimeout(follow, running ? FOLLOW : LOOK);
 }
 
-/** Sends a verb for a key, which shows a warning when Vaultify is not there. */
-async function run(context, verb) {
-  try {
-    if (!verb) throw new Error("the key is not set up");
-    await send(verb);
-    // Vaultify shows the result on its next frame.
-    setTimeout(follow, 120);
-  } catch (error) {
-    tell("showAlert", context);
-    socket.send(JSON.stringify({ event: "logMessage", payload: { message: `${verb}: ${error.message}` } }));
-  }
+/** Verbs go out one after the other, in the order of the presses. */
+let line = Promise.resolve();
+
+function run(context, verb) {
+  line = line.then(async () => {
+    try {
+      if (!verb) throw new Error("the key is not set up");
+      await send(verb);
+      // Vaultify shows the result on its next frame.
+      setTimeout(follow, 120);
+    } catch (error) {
+      warn(context, verb, error);
+    }
+  });
+  return line;
+}
+
+function warn(context, verb, error) {
+  tell("showAlert", context);
+  socket.send(JSON.stringify({ event: "logMessage", payload: { message: `${verb}: ${error.message}` } }));
+}
+
+// ---- play key --------------------------------------------------------------
+
+/** Taps not yet settled: context -> { count, timer }. */
+const taps = new Map();
+
+/**
+ * One tap plays or pauses at once, so the key never waits. A second tap takes
+ * that back and goes to the next song; a third starts the song over, or goes
+ * to the one before when it has only just begun, as Previous does.
+ */
+function tap(context) {
+  const count = (taps.get(context)?.count ?? 0) + 1;
+  clearTimeout(taps.get(context)?.timer);
+  if (count === 1) run(context, "playpause");
+  if (count === 2) run(context, "play");
+  const settle = () => {
+    taps.delete(context);
+    if (count > 1) run(context, count === 2 ? "next" : "previous");
+  };
+  taps.set(context, { count, timer: setTimeout(settle, TAP) });
 }
 
 // ---- volume ----------------------------------------------------------------
@@ -138,6 +219,15 @@ async function turn(context, by) {
   turning = false;
 }
 
+let skipped = 0;
+
+/** One song for a turn, however many notches it had. */
+function skip(context, ticks) {
+  if (Date.now() - skipped < 400) return;
+  skipped = Date.now();
+  run(context, ticks > 0 ? "next" : "previous");
+}
+
 /** Held volume keys: context -> timer. */
 const held = new Map();
 
@@ -156,33 +246,72 @@ function release(context) {
   held.delete(context);
 }
 
+// ---- start keys and sleep timer ----------------------------------------------
+
+/** Plays what the key is set to, shuffled or in order if the key says so. */
+async function start(context, action, settings) {
+  const verb = await playVerb(action, settings, library);
+  const mode = { on: "shuffled", off: "in-order" }[settings.shuffle];
+  if (!verb || !mode) return run(context, verb);
+  if (verb.startsWith("play-uri")) {
+    try {
+      await send(`${verb} ${mode}`);
+      setTimeout(follow, 120);
+      return;
+    } catch {
+      // Vaultify 1.0.0 has no such verb, and a search never does.
+    }
+  }
+  const before = now?.title;
+  await run(context, verb);
+  // Shuffle belongs to what is playing, so the new songs have to be there.
+  for (let wait = 0; wait < 10 && now?.title === before; wait++) await pause(400);
+  run(context, `shuffle-set ${settings.shuffle}`);
+}
+
+/** Starts the sleep timer, or stops the one running. */
+function doze(context, settings) {
+  if (sleep) {
+    clearTimeout(sleep.timer);
+    sleep = undefined;
+  } else {
+    const time = stepOf(settings, SLEEP_MINUTES) * 60_000;
+    const end = () => {
+      sleep = undefined;
+      run(context, "pause");
+    };
+    sleep = { ends: Date.now() + time, timer: setTimeout(end, time) };
+  }
+  drawAll();
+}
+
 // ---- events ----------------------------------------------------------------
 
+const VERBS = { next: "next", previous: "previous", repeat: "repeat", mute: "mute", shuffle: "shuffle", like: "save-toggle" };
+
 function press(action, context, { settings, isInMultiAction }) {
+  if (VERBS[action]) return run(context, VERBS[action]);
   switch (action) {
     case "play-pause":
-      return run(context, "playpause");
-    case "repeat":
-      return run(context, "repeat");
-    case "mute":
-      return run(context, "mute");
+      return isInMultiAction ? run(context, "playpause") : tap(context);
     case "volume-up":
     case "volume-down": {
-      const by = action === "volume-up" ? KEY_STEP : -KEY_STEP;
+      const by = stepOf(settings, KEY_STEP) * (action === "volume-up" ? 1 : -1);
       return isInMultiAction ? turn(context, by) : hold(context, by);
     }
     case "artist":
     case "playlist":
-      return playVerb(action, settings, library).then((verb) => run(context, verb));
+      return start(context, action, settings);
+    case "sleep":
+      return doze(context, settings);
   }
 }
 
 /** Hands the settings page the listener's playlists or artists. */
 async function offer(context, kind) {
-  // The first answer may be from before Vaultify was asked, and the artists
-  // take a moment to come from Spotify.
-  for (const wait of [0, 400, 2500]) {
-    await new Promise((done) => setTimeout(done, wait));
+  // The artists take a moment to come from Spotify.
+  for (const wait of [0, 2500]) {
+    await pause(wait);
     const entries = (await library()).filter((entry) => entry.kind === kind);
     if (entries.length) tell("sendToPropertyInspector", context, { entries });
   }
@@ -198,8 +327,8 @@ socket.addEventListener("message", ({ data }) => {
   const action = uuid.slice(ID.length);
   switch (event) {
     case "willAppear":
-      shown.set(context, { action, settings: payload.settings ?? {}, drawn: {} });
-      draw(context);
+      shown.set(context, { action, drawn: {} });
+      set(context, payload.settings ?? {});
       follow();
       break;
     case "willDisappear":
@@ -207,10 +336,7 @@ socket.addEventListener("message", ({ data }) => {
       release(context);
       break;
     case "didReceiveSettings":
-      if (shown.has(context)) {
-        shown.get(context).settings = payload.settings;
-        draw(context);
-      }
+      if (shown.has(context)) set(context, payload.settings);
       break;
     case "keyDown":
       press(action, context, payload);
@@ -219,13 +345,14 @@ socket.addEventListener("message", ({ data }) => {
       release(context);
       break;
     case "dialRotate":
-      turn(context, payload.ticks * DIAL_STEP);
+      if (payload.settings?.turn === "skip") skip(context, payload.ticks);
+      else turn(context, payload.ticks * stepOf(payload.settings ?? {}, DIAL_STEP));
       break;
     case "dialDown":
-      run(context, "mute");
+      tap(context);
       break;
     case "touchTap":
-      run(context, "playpause");
+      run(context, "mute");
       break;
     case "sendToPlugin":
       if (payload.want === "library") offer(context, action);

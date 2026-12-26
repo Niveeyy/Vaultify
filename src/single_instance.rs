@@ -76,6 +76,11 @@ pub enum ControlCommand {
     ToggleSaved,
     /// Play a `spotify:` URI: a track, album, playlist, artist, or show.
     PlayUri(String),
+    /// The same, shuffled or in order, whatever was chosen for it before.
+    PlayUriShuffled {
+        uri: String,
+        shuffle: bool,
+    },
     /// Search Spotify for a track, album, artist, or playlist, and play the
     /// best match.
     PlaySearch {
@@ -148,8 +153,8 @@ pub const NOTHING_PLAYING: &str = "stopped";
 pub const NO_DEVICES: &str = "[]";
 
 /// Library snapshot used before the app has written one: a JSON array of
-/// objects with `kind` (`playlist` or `artist`), `name` and `uri`. Only the
-/// Stream Deck plugin in `contrib/streamdeck` reads it, so the command line
+/// objects with `kind` (`playlist` or `artist`), `name`, `uri` and `image`, a
+/// file or an address, empty without one. Only the Stream Deck plugin in `contrib/streamdeck` reads it, so the command line
 /// has no verb for it.
 pub const EMPTY_LIBRARY: &str = "[]";
 
@@ -358,7 +363,17 @@ fn parse(line: &str) -> Option<Request> {
             ControlCommand::SetRepeat(crate::player::RepeatMode::Track)
         }
         ("save-toggle", None) => ControlCommand::ToggleSaved,
-        ("play-uri", Some(uri)) => ControlCommand::PlayUri(spotify_uri(uri)?),
+        ("play-uri", Some(argument)) => match argument.split_once(' ') {
+            None => ControlCommand::PlayUri(spotify_uri(argument)?),
+            Some((uri, mode)) => ControlCommand::PlayUriShuffled {
+                uri: spotify_uri(uri)?,
+                shuffle: match mode {
+                    "shuffled" => true,
+                    "in-order" => false,
+                    _ => return None,
+                },
+            },
+        },
         ("play-search", Some(argument)) => {
             let (kind, query) = argument.split_once(' ')?;
             if !matches!(kind, "track" | "album" | "artist" | "playlist") {
@@ -477,6 +492,21 @@ mod tests {
                 "spotify:playlist:37i9dQZF1DXcBWIGoYBM5M".to_owned()
             ))
         );
+        assert_eq!(
+            command("play-uri spotify:playlist:pl1 shuffled"),
+            Some(ControlCommand::PlayUriShuffled {
+                uri: "spotify:playlist:pl1".to_owned(),
+                shuffle: true,
+            })
+        );
+        assert_eq!(
+            command("play-uri spotify:playlist:pl1 in-order"),
+            Some(ControlCommand::PlayUriShuffled {
+                uri: "spotify:playlist:pl1".to_owned(),
+                shuffle: false,
+            })
+        );
+        assert_eq!(command("play-uri spotify:playlist:pl1 maybe"), None);
         assert_eq!(
             command("transfer a1b2c3d4e5"),
             Some(ControlCommand::Transfer("a1b2c3d4e5".to_owned()))

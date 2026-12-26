@@ -2,9 +2,9 @@
   "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
   "UUID": "io.github.niveeyy.vaultify",
   "Name": "Vaultify",
-  "Version": "1.0.0.0",
+  "Version": "1.1.0.0",
   "Author": "Niveeyy",
-  "Description": "Controls Vaultify: pause, volume, repeat, artists and playlists.",
+  "Description": "Controls Vaultify: playback, volume, shuffle, repeat, artists and playlists.",
   "URL": "https://github.com/Niveeyy/spotifast",
   "Category": "Vaultify",
   "CategoryIcon": "imgs/category",
@@ -31,7 +31,7 @@
     {
       "UUID": "io.github.niveeyy.vaultify.play-pause",
       "Name": "Play/Pause",
-      "Tooltip": "Plays or pauses, and shows the cover",
+      "Tooltip": "Tap once to play or pause, twice for the next song, three times to start the song over",
       "Icon": "imgs/play-pause-list",
       "Controllers": [
         "Keypad"
@@ -39,6 +39,39 @@
       "States": [
         {
           "Image": "imgs/play-pause",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "PropertyInspectorPath": "ui/settings.html"
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.next",
+      "Name": "Next",
+      "Tooltip": "Goes to the next song",
+      "Icon": "imgs/next-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/next",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.previous",
+      "Name": "Previous",
+      "Tooltip": "Starts the song over, or goes to the one before",
+      "Icon": "imgs/previous-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/previous",
           "TitleAlignment": "bottom",
           "FontSize": 10
         }
@@ -58,7 +91,8 @@
           "TitleAlignment": "bottom",
           "FontSize": 10
         }
-      ]
+      ],
+      "PropertyInspectorPath": "ui/settings.html"
     },
     {
       "UUID": "io.github.niveeyy.vaultify.volume-down",
@@ -74,7 +108,8 @@
           "TitleAlignment": "bottom",
           "FontSize": 10
         }
-      ]
+      ],
+      "PropertyInspectorPath": "ui/settings.html"
     },
     {
       "UUID": "io.github.niveeyy.vaultify.mute",
@@ -94,8 +129,8 @@
     },
     {
       "UUID": "io.github.niveeyy.vaultify.volume",
-      "Name": "Volume dial",
-      "Tooltip": "Turn for the volume, press to mute, tap to play or pause",
+      "Name": "Multimedia",
+      "Tooltip": "Turn for the volume or the song, press to play or pause, touch to mute",
       "Icon": "imgs/volume-list",
       "Controllers": [
         "Encoder"
@@ -111,12 +146,13 @@
         "layout": "$B1",
         "Icon": "imgs/volume-list",
         "TriggerDescription": {
-          "Rotate": "Volume",
-          "Push": "Mute",
-          "Touch": "Play/Pause"
+          "Rotate": "Volume or song",
+          "Push": "Play/Pause",
+          "Touch": "Mute"
         }
       },
-      "SupportedInMultiActions": false
+      "SupportedInMultiActions": false,
+      "PropertyInspectorPath": "ui/settings.html"
     },
     {
       "UUID": "io.github.niveeyy.vaultify.repeat",
@@ -135,6 +171,55 @@
       ]
     },
     {
+      "UUID": "io.github.niveeyy.vaultify.shuffle",
+      "Name": "Shuffle",
+      "Tooltip": "Turns shuffle on or off",
+      "Icon": "imgs/shuffle-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/shuffle",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.like",
+      "Name": "Like",
+      "Tooltip": "Adds the song to Liked Songs, or takes it out",
+      "Icon": "imgs/like-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/like",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.sleep",
+      "Name": "Sleep timer",
+      "Tooltip": "Pauses the music after a while",
+      "Icon": "imgs/sleep-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/sleep",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "PropertyInspectorPath": "ui/settings.html"
+    },
+    {
       "UUID": "io.github.niveeyy.vaultify.artist",
       "Name": "Start artist",
       "Tooltip": "Plays an artist",
@@ -149,7 +234,7 @@
           "FontSize": 10
         }
       ],
-      "PropertyInspectorPath": "ui/target.html"
+      "PropertyInspectorPath": "ui/settings.html"
     },
     {
       "UUID": "io.github.niveeyy.vaultify.playlist",
@@ -166,7 +251,7 @@
           "FontSize": 10
         }
       ],
-      "PropertyInspectorPath": "ui/target.html"
+      "PropertyInspectorPath": "ui/settings.html"
     }
   ]
 }

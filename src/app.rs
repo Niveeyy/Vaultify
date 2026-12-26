@@ -7231,6 +7231,17 @@ impl App {
                     offset_uri: None,
                     offset_index: None,
                 }),
+                ControlCommand::PlayUriShuffled { uri, shuffle } => {
+                    self.actions.push(Action::SetContextShuffle {
+                        uri: uri.clone(),
+                        shuffle,
+                    });
+                    Some(Action::PlayContext {
+                        uri,
+                        offset_uri: None,
+                        offset_index: None,
+                    })
+                }
                 ControlCommand::OpenLink(uri) => Some(Action::OpenLink(uri)),
                 ControlCommand::Transfer(device_id) => Some(Action::Transfer(device_id)),
                 ControlCommand::PlaySearch { kind, query } => {
@@ -7513,28 +7524,26 @@ impl App {
         if self.network_reachable && !self.offline && !self.library.artists.loaded_once {
             self.load_more(Page::Artists);
         }
-        let entry = |kind: &str, name: &str, uri: &str| serde_json::json!({ "kind": kind, "name": name, "uri": uri });
+        let entry = |kind: &str, name: &str, uri: &str, images: &[crate::api::models::Image]| {
+            // Large enough for a key, which is 144 pixels wide.
+            let url = pick_image(images, 144).unwrap_or_default();
+            let image = crate::local_tags::art_path(url)
+                .map_or_else(|| url.to_owned(), |file| file.display().to_string());
+            serde_json::json!({ "kind": kind, "name": name, "uri": uri, "image": image })
+        };
         let liked = self.user.as_ref().map(|user| {
             let name = gettext(self.locale, "Liked Songs");
-            entry("playlist", &name, &crate::link::liked_songs_uri(&user.id))
+            let uri = crate::link::liked_songs_uri(&user.id);
+            entry("playlist", &name, &uri, &[])
         });
         let playlists = self.library.playlists.get().into_iter().flatten();
+        let own = self.settings.artist_profiles.iter();
+        let own = own.map(|profile| self.profile_artist(profile));
+        let artists = own.chain(self.library.artists.items.iter().cloned());
         let entries: Vec<_> = liked
             .into_iter()
-            .chain(playlists.map(|playlist| entry("playlist", &playlist.name, &playlist.uri)))
-            .chain(
-                self.settings
-                    .artist_profiles
-                    .iter()
-                    .map(|profile| entry("artist", &profile.name, &profile.uri())),
-            )
-            .chain(
-                self.library
-                    .artists
-                    .items
-                    .iter()
-                    .map(|artist| entry("artist", &artist.name, &artist.uri)),
-            )
+            .chain(playlists.map(|list| entry("playlist", &list.name, &list.uri, &list.images)))
+            .chain(artists.map(|it| entry("artist", &it.name, &it.uri, &it.images)))
             .collect();
         let snapshot = serde_json::to_string(&entries)
             .unwrap_or_else(|_| crate::single_instance::EMPTY_LIBRARY.to_owned());
@@ -50078,6 +50087,32 @@ mod tests {
         assert!(queue.lock().expect("the queue").is_empty());
     }
 
+    /// A key's own choice of shuffle is made before its playlist starts, so
+    /// the first song already follows it, and is remembered for the playlist.
+    #[test]
+    fn a_key_can_start_a_playlist_shuffled_or_in_order() {
+        let ctx = egui::Context::default();
+        let mut app = headless_app();
+        app.attach(&ctx);
+        crate::demo::populate(&mut app);
+        let queue: std::sync::Arc<std::sync::Mutex<Vec<ControlCommand>>> = Default::default();
+        app.control_commands = Some(std::sync::Arc::clone(&queue));
+        let uri = "spotify:playlist:pl0";
+        for shuffle in [true, false] {
+            queue
+                .lock()
+                .expect("the queue")
+                .push(ControlCommand::PlayUriShuffled {
+                    uri: uri.to_owned(),
+                    shuffle,
+                });
+            app.handle_control_commands();
+            app.apply_actions(&ctx);
+            assert_eq!(app.context_shuffle(uri), shuffle);
+        }
+        app.backend.shutdown();
+    }
+
     /// New snapshot fields are appended so older clients keep working.
     #[test]
     fn the_snapshot_appends_what_a_key_needs_without_moving_what_was_there() {
@@ -50644,6 +50679,11 @@ mod tests {
         app.library.playlists = Loadable::Loaded(vec![Playlist {
             name: "Night \"drive\"".to_owned(),
             uri: "spotify:playlist:pl1".to_owned(),
+            images: vec![crate::api::models::Image {
+                url: "https://i.scdn.co/image/pl1".to_owned(),
+                width: None,
+                height: None,
+            }],
             ..Playlist::default()
         }]);
         app.library.artists.loaded_once = true;
@@ -50655,8 +50695,10 @@ mod tests {
         app.settings.artist_profiles = vec![crate::artist_profile::ArtistProfile {
             id: "00ff".to_owned(),
             name: "Me".to_owned(),
+            picture: Some("me.jpg".to_owned()),
             ..Default::default()
         }];
+        let picture = app.dirs.artist_pictures_dir().join("me.jpg");
 
         // #when
         queue
@@ -50671,9 +50713,9 @@ mod tests {
         assert_eq!(
             written,
             serde_json::json!([
-                { "kind": "playlist", "name": "Night \"drive\"", "uri": "spotify:playlist:pl1" },
-                { "kind": "artist", "name": "Me", "uri": "spotifast-local-artist:00ff" },
-                { "kind": "artist", "name": "The Band", "uri": "spotify:artist:ar1" },
+                { "kind": "playlist", "name": "Night \"drive\"", "uri": "spotify:playlist:pl1", "image": "https://i.scdn.co/image/pl1" },
+                { "kind": "artist", "name": "Me", "uri": "spotifast-local-artist:00ff", "image": picture.display().to_string() },
+                { "kind": "artist", "name": "The Band", "uri": "spotify:artist:ar1", "image": "" },
             ])
         );
         assert!(app.actions.is_empty());

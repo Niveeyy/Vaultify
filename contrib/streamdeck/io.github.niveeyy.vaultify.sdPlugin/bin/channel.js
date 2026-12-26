@@ -83,20 +83,28 @@ export async function nowPlaying(dir) {
   return {
     playing: fields[0] === "playing",
     title: fields[1],
+    shuffle: fields[7] === "on",
     volume: Number(fields[6]),
     repeat: fields[8],
     artUrl: fields[9] ?? "",
+    saved: fields[10] === "yes",
     artFile: fields[12] ?? "",
   };
 }
 
 /**
- * The listener's playlists and artists, as `{ kind, name, uri }`. Vaultify
- * 1.0.0 does not know the request and gives none.
+ * The listener's playlists and artists, as `{ kind, name, uri, image }`, the
+ * image a file or an address. Vaultify 1.0.0 does not know the request and
+ * gives none.
  */
 export async function library(dir) {
   try {
-    return JSON.parse((await send("library", dir)).slice("library ".length));
+    const read = async () => JSON.parse((await send("library", dir)).slice("library ".length));
+    const entries = await read();
+    if (entries.length) return entries;
+    // The first request makes Vaultify write the list.
+    await new Promise((done) => setTimeout(done, 300));
+    return await read();
   } catch {
     return [];
   }
