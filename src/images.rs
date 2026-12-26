@@ -100,7 +100,7 @@ pub fn forget_decoded(ctx: &egui::Context, url: &str) {
 /// What this loader answers for: artwork fetched over the network, and the
 /// cover embedded in a local file. egui offers it every URI, and any other
 /// belongs to another loader.
-fn is_art(uri: &str) -> bool {
+pub fn is_art(uri: &str) -> bool {
     uri.starts_with("https://")
         || uri.starts_with("http://")
         || uri.starts_with(crate::local_tags::ART_SCHEME)
@@ -1192,8 +1192,32 @@ fn blurred_image(image: image::DynamicImage, sigma: f32) -> egui::ColorImage {
     )
 }
 
+/// The most memory decoding a local file's cover may take. Covers made for
+/// distribution are 3000 pixels wide and up, and one stored with an alpha
+/// channel or 16 bits a channel goes past the bound for Spotify's artwork.
+const MAX_LOCAL_PIXELS: u64 = 256 * 1024 * 1024;
+
+/// Whether `uri` is a local file's cover, or a scaled copy of one.
+fn is_local(uri: &str) -> bool {
+    uri.starts_with(crate::local_tags::ART_SCHEME)
+}
+
+/// The longer side a `width` by `height` picture needs so that its shorter
+/// one is `pixels`. Spotify's covers are square, a local file's may be any
+/// shape, and it is cropped to fill the space it is drawn in: scaled by its
+/// longer side alone, it would be stretched there.
+fn covering_side(width: u32, height: u32, pixels: u32) -> u32 {
+    let (longer, shorter) = (width.max(height), width.min(height).max(1));
+    let side = (u64::from(pixels) * u64::from(longer)).div_ceil(u64::from(shorter));
+    side.min(u64::from(longer)) as u32
+}
+
 /// Decodes artwork, within the same bounds as every other decode here.
 fn decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
+    decode_within(bytes, 64 * 1024 * 1024)
+}
+
+fn decode_within(bytes: &[u8], max_alloc: u64) -> Result<image::DynamicImage, String> {
     if bytes.len() > MAX_ART_BYTES {
         return Err("artwork is too large".to_string());
     }
@@ -1203,7 +1227,7 @@ fn decode(bytes: &[u8]) -> Result<image::DynamicImage, String> {
     let mut limits = image::Limits::default();
     limits.max_image_width = Some(8192);
     limits.max_image_height = Some(8192);
-    limits.max_alloc = Some(64 * 1024 * 1024);
+    limits.max_alloc = Some(max_alloc);
     reader.limits(limits);
     reader.decode().map_err(|error| error.to_string())
 }
@@ -1335,7 +1359,14 @@ fn scale_waiting(state: &Mutex<Scaling>, ctx: &egui::Context) {
         // A copy that cannot be made is an error, never a copy that stays
         // pending for good.
         let result = std::panic::catch_unwind(|| {
-            decode(&bytes).map(|image| Arc::new(scaled(image, pixels)))
+            if is_local(&uri) {
+                decode_within(&bytes, MAX_LOCAL_PIXELS).map(|image| {
+                    let pixels = covering_side(image.width(), image.height(), pixels);
+                    Arc::new(scaled(image, pixels))
+                })
+            } else {
+                decode(&bytes).map(|image| Arc::new(scaled(image, pixels)))
+            }
         })
         .unwrap_or_else(|_| Err("the cover could not be scaled".to_string()));
         let mut state = state.lock().unwrap_or_else(|p| p.into_inner());
@@ -2784,6 +2815,17 @@ mod tests {
         assert!((100..=160).contains(&r), "{r}");
         let same = scaled(stripes.into(), 640);
         assert_eq!(same.resolution(), [300, 150]);
+    }
+
+    /// A local file's cover may be any shape, and fills the space it is
+    /// drawn in by its shorter side.
+    #[test]
+    fn local_covers_are_scaled_by_their_shorter_side() {
+        assert_eq!(covering_side(3000, 3000, 64), 64);
+        assert_eq!(covering_side(1920, 1080, 64), 114);
+        assert_eq!(covering_side(1080, 1920, 64), 114);
+        assert_eq!(covering_side(40, 20, 64), 40, "never up");
+        assert_eq!(covering_side(40, 0, 64), 40);
     }
 
     /// Averaging a large cover down before the Lanczos filter changes the
