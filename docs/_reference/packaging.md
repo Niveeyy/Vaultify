@@ -61,7 +61,7 @@ never blocks either.
 Uninstalling the package also removes the folders the updater stages updates
 in (`.spotifast-update-*` inside the installation folder); an update keeps
 them, since the updater runs the package from one.
-See the repository's [maintainer packaging guide](https://github.com/Niveeyy/spotifast/blob/main/PACKAGING.md)
+See the repository's [maintainer packaging guide](https://github.com/Niveeyy/Vaultify/blob/main/PACKAGING.md)
 for commands and the shared tool's [platform coverage](https://github.com/crmne/native-packages/blob/main/docs/platforms.md)
 for the boundaries.
 

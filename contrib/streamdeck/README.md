@@ -20,7 +20,7 @@ tried.
 ## Install
 
 Download `vaultify.streamDeckPlugin` from the
-[latest release](https://github.com/Niveeyy/spotifast/releases/latest) and
+[latest release](https://github.com/Niveeyy/Vaultify/releases/latest) and
 double-click it. The actions are listed under **Vaultify** in Stream Deck.
 
 For **Start artist** and **Start playlist**, choose one of your own in the

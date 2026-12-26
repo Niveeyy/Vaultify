@@ -6,7 +6,7 @@ seo:
   title: Download for Windows, Linux and macOS
 ---
 
-Every download is on the [latest release](https://github.com/Niveeyy/spotifast/releases/latest) page.
+Every download is on the [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) page.
 Vaultify is a fork of [Spotifast](https://github.com/crmne/spotifast), and its
 files and program still carry the name `spotifast`. The original app's
 installers, Homebrew cask, AUR packages and package repository install
@@ -15,7 +15,7 @@ Spotifast, not Vaultify.
 ## Windows
 
 Download the file ending in `x86_64-pc-windows-msvc.msi` from the
-[latest release](https://github.com/Niveeyy/spotifast/releases/latest) and run it.
+[latest release](https://github.com/Niveeyy/Vaultify/releases/latest) and run it.
 It needs no administrator password and adds the app to the Start menu. The
 installer is not code-signed, so Windows SmartScreen may show a warning.
 
@@ -40,7 +40,7 @@ a newer release of each.
 ### AppImage
 
 Download the file ending in `x86_64.AppImage` from the
-[latest release](https://github.com/Niveeyy/spotifast/releases/latest), make it
+[latest release](https://github.com/Niveeyy/Vaultify/releases/latest), make it
 executable and run it. It uses your desktop's own libraries and needs FUSE;
 without FUSE, start it with `--appimage-extract-and-run`. Kept in a folder of
 your own, such as `~/Applications`, it updates itself.
@@ -58,7 +58,7 @@ The Mac app is experimental: it is built automatically, and nobody has tried it
 on a Mac yet. It is made for both Apple silicon and Intel Macs.
 
 Download the file ending in `macos-universal.dmg` from the
-[latest release](https://github.com/Niveeyy/spotifast/releases/latest), open it
+[latest release](https://github.com/Niveeyy/Vaultify/releases/latest), open it
 and drag the app, still named `Spotifast`, to Applications. It is not notarized
 by Apple, so macOS blocks it the first time. To allow it, try to open it once,
 then choose **Open Anyway** under **System Settings > Privacy & Security**.
@@ -73,11 +73,11 @@ Follow the [build instructions](/getting-started/#build-from-source).
 
 ## Nix
 
-Add the repository [flake](https://github.com/Niveeyy/spotifast) to your
+Add the repository [flake](https://github.com/Niveeyy/Vaultify) to your
 inputs:
 
 ```nix
-inputs.spotifast.url = "github:Niveeyy/spotifast";
+inputs.spotifast.url = "github:Niveeyy/Vaultify";
 inputs.spotifast.inputs.nixpkgs.follows = "nixpkgs";
 ```
 

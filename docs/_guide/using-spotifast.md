@@ -474,7 +474,7 @@ also an MPRIS player, so `playerctl --player=spotifast play-pause` and media
 keys work too.
 
 Launchers such as Raycast or Alfred can use these commands, and the
-[Stream Deck plugin](https://github.com/Niveeyy/spotifast/tree/main/contrib/streamdeck)
+[Stream Deck plugin](https://github.com/Niveeyy/Vaultify/tree/main/contrib/streamdeck)
 uses the same channel. They reach Spotifast through a private channel only your user
 can open (on Windows, a loopback port that answers only requests carrying a
 random token). Use the command rather than the channel itself.
@@ -524,7 +524,7 @@ Spotifast never runs it for you:
 | AUR | `yay -Syu` (or `paru -Syu`) with the package you installed, such as `spotifast-bin` |
 | Homebrew | `brew upgrade --cask spotifast` |
 | Spotifast's package repository | `sudo apt update && sudo apt install --only-upgrade spotifast`, `sudo dnf upgrade --refresh spotifast` or `sudo zypper refresh && sudo zypper update spotifast` |
-| A downloaded DEB or RPM package, or the retired Fedora COPR | The [latest release](https://github.com/Niveeyy/spotifast/releases/latest) page, to download the new version by hand |
+| A downloaded DEB or RPM package, or the retired Fedora COPR | The [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) page, to download the new version by hand |
 | The release's Flatpak | `flatpak install --user` with the new bundle, after **Download from GitHub** |
 | Nix profile | `nix profile upgrade` with its element |
 | Cargo | `cargo install` with the crate, or with its repository address |
