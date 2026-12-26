@@ -230,6 +230,9 @@ urlencoding = "2"
 jiff = "1.0"
 mdns-sd = "0.21"
 unicode-bidi = "0.3"
+# Lyrics files saved by older Windows editors are not UTF-8 (`own_lyrics.rs`).
+# Already in the tree through symphonia.
+encoding_rs = "0.8"
 hmac = "0.12"
 pbkdf2 = "0.12"
 aes = "0.8"

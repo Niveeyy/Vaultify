@@ -205,16 +205,8 @@ pub fn picture(path: &Path) -> Option<Vec<u8>> {
 /// beside it first, then the lyrics in its tags.
 pub fn lyrics(path: &Path) -> Option<crate::lyrics::Lyrics> {
     let sidecar = path.with_extension("lrc");
-    if let Ok(bytes) = std::fs::read(&sidecar) {
-        // A `.lrc` file saved on Windows often starts with a byte order
-        // mark, and U+FEFF is not whitespace, so `trim_start` leaves it on
-        // the first line: that line's stamp stops being a stamp and the
-        // line is lost.
-        let text = String::from_utf8_lossy(&bytes);
-        let text = text.strip_prefix('\u{feff}').unwrap_or(&text);
-        if let Some(found) = crate::lyrics::from_text(text) {
-            return Some(found);
-        }
+    if let Some(found) = crate::own_lyrics::read(&sidecar) {
+        return Some(found);
     }
     embedded(path)
         .lyrics

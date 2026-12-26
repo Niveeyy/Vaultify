@@ -3376,6 +3376,50 @@ mod tests {
         }
     }
 
+    /// The menu above the lyrics takes a file for any song, and offers to
+    /// remove only words the listener gave the song themselves.
+    #[test]
+    fn the_lyrics_menu_adds_and_removes_the_listeners_own() {
+        use egui::accesskit::{Action as AccessibleAction, Role};
+
+        let labelled = |tree: &egui::accesskit::TreeUpdate, label: &str| {
+            tree.nodes
+                .iter()
+                .any(|(_, node)| node.label() == Some(label))
+        };
+        for own in [false, true] {
+            let (ctx, mut app) = accessible_app(&format!("own-lyrics-menu-{own}"));
+            // Nothing else on the page has a menu button named More.
+            app.open(Page::Settings);
+            app.show_lyrics_panel = true;
+            app.lyrics_uri = app.now_playing().map(|now| now.uri);
+            app.lyrics = Loadable::Loaded(Some(sample_lyrics()));
+            app.lyrics_own = own;
+            accessible_frame(&ctx, &mut app, vec![]);
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            let more = accessible_node(&tree, "More", Role::Button);
+            accessible_frame(
+                &ctx,
+                &mut app,
+                vec![accessible_action(more, AccessibleAction::Click, None)],
+            );
+            accessible_frame(&ctx, &mut app, vec![]);
+            let tree = accessible_frame(&ctx, &mut app, vec![]);
+            assert!(labelled(&tree, "Add lyrics from a file"));
+            assert_eq!(labelled(&tree, "Remove your lyrics"), own);
+            if own {
+                let remove = accessible_node(&tree, "Remove your lyrics", Role::Button);
+                accessible_frame(
+                    &ctx,
+                    &mut app,
+                    vec![accessible_action(remove, AccessibleAction::Click, None)],
+                );
+                assert!(!app.lyrics_own);
+            }
+            app.backend.shutdown();
+        }
+    }
+
     #[test]
     fn translated_lyrics_controls_keep_follow_retry_and_fullscreen_actions() {
         use crate::i18n::{Locale, gettext, pgettext};

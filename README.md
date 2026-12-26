@@ -81,6 +81,7 @@ A soft gradient based on the current album cover fills the entire window and fad
 - 🔤 Futura as the interface font, with Jost as fallback
 - 🖥️ Tabs at the top, a floating player and a layout made for vertical monitors too
 - 🎤 A panel for the playing song, with its cover, lyrics and credits
+- 📝 Your own lyrics for any song, from an LRC or text file (from the next version on)
 - 🖱️ Cleaner hover states and tidier long titles
 - 🔄 Updates come from this fork’s own signed releases
 - 🎵 Local files can be MP3, WAV, FLAC or M4A/MP4

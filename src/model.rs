@@ -1695,6 +1695,10 @@ pub enum Action {
     /// Windows: draw Spotifast's own title bar instead of the standard one.
     SetCustomTitlebar(bool),
     OpenSkinsFolder,
+    /// Pick a file with the playing song's lyrics.
+    ChooseLyricsFile,
+    /// Drop the lyrics the listener gave the playing song.
+    ForgetLyricsFile,
     /// Pick the folder a playlist's local files play from.
     ChooseLocalFilesFolder,
     /// Stop playing local files.
