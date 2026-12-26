@@ -5727,6 +5727,38 @@ impl App {
         self.show_lyrics_panel || self.show_now_panel || self.lyrics_fullscreen.is_some()
     }
 
+    /// Replaces the words and credits of a song that no longer plays. Songs
+    /// change in ways `on_now_playing_changed` never hears of: a local file
+    /// played beside Soloist, or the same Spotify song again after one. Only
+    /// a song that really plays is asked for, not one still being skipped to.
+    fn follow_playing_song(&mut self) {
+        let other =
+            |held: &Option<String>, uri: &str| held.as_deref().is_some_and(|held| held != uri);
+        let words = self.lyrics_shown() && self.lyrics_uri.is_some();
+        let credits = self.show_now_panel && self.credits_uri.is_some();
+        if !words && !credits {
+            return;
+        }
+        let Some(now) = self.now_playing() else {
+            return;
+        };
+        let stale_words = words && other(&self.lyrics_uri, &now.uri);
+        let stale_credits = credits && other(&self.credits_uri, &now.uri);
+        if !stale_words && !stale_credits
+            || self
+                .now_playing_live()
+                .is_none_or(|live| live.uri != now.uri)
+        {
+            return;
+        }
+        if stale_words {
+            self.request_lyrics();
+        }
+        if stale_credits {
+            self.request_credits();
+        }
+    }
+
     /// Asks who made the playing song unless that is here or on the way.
     /// Only Spotify's own songs have credits to ask for.
     fn request_credits(&mut self) {
@@ -20132,6 +20164,7 @@ impl App {
         let drawn_from = Instant::now();
         self.pixels_per_point = ctx.pixels_per_point();
         self.refresh_frame_now();
+        self.follow_playing_song();
         self.apply_theme(ctx);
         let autoscroll_on = crate::autoscroll::enabled(self.settings.middle_click_autoscroll);
         self.autoscroll.begin(ctx, autoscroll_on);
@@ -24020,6 +24053,84 @@ mod tests {
             Some("spotify:track:b"),
             "fullscreen requests the new track's lyrics"
         );
+        app.backend.shutdown();
+    }
+
+    /// A local file beside Soloist plays on a player of its own, so no
+    /// playback report says that the song changed. The words and credits
+    /// still follow it, and follow the same Spotify song back.
+    #[test]
+    fn lyrics_follow_a_local_file_beside_soloist_and_the_song_after_it() {
+        const SONG: &str = "spotify:track:a";
+        const FILE: &str = "spotify:local:Me:Album:Mine:180";
+        let mut app = test_app("lyrics-follow-local-file");
+        app.backend.set_offline(true);
+        app.local_files = Some((
+            "/music".into(),
+            Arc::new(LocalFiles::from(HashMap::from([(
+                local_file_key(FILE),
+                PathBuf::from("/music/Mine.mp3"),
+            )]))),
+        ));
+        app.remote = Some(RemoteSnapshot {
+            state: crate::api::models::PlaybackState {
+                is_playing: true,
+                item: Some(PlayableItem::Track(Track {
+                    uri: SONG.into(),
+                    name: "Song".into(),
+                    duration_ms: 200_000,
+                    ..Default::default()
+                })),
+                ..Default::default()
+            },
+            received_at: Instant::now(),
+        });
+        app.show_now_panel = true;
+        app.on_now_playing_changed();
+        assert_eq!(app.lyrics_uri.as_deref(), Some(SONG));
+        let words =
+            |text: &str| Loadable::Loaded(crate::lyrics::from_text(&format!("[00:01.00] {text}")));
+        app.lyrics = words("Spotify's words");
+
+        let frame = |app: &mut App| {
+            let ctx = egui::Context::default();
+            let mut output = ctx.run_ui(egui::RawInput::default(), |ui| app.frame_ui(ui));
+            output.textures_delta.clear();
+        };
+        frame(&mut app);
+        assert!(app.lyrics.get().is_some(), "the same song keeps its words");
+
+        app.hybrid_playlist = Some(HybridPlaylist {
+            context_uri: String::new(),
+            entries: vec![HybridEntry {
+                uri: FILE.into(),
+                is_local: true,
+                track: None,
+            }],
+            order: vec![0],
+            cursor: 0,
+            shuffled: false,
+            soloist_run: None,
+            soloist_seen_playing: false,
+            soloist_started_at: Instant::now(),
+            output: HybridOutput::None,
+            requested_more: false,
+        });
+        app.start_hybrid_cursor(0);
+        frame(&mut app);
+        assert_eq!(app.lyrics_uri.as_deref(), Some(FILE));
+        assert_eq!(app.credits_uri.as_deref(), Some(FILE));
+        assert!(
+            matches!(app.lyrics, Loadable::Loading),
+            "the last song's words are gone"
+        );
+        app.lyrics = words("My words");
+
+        // Soloist still reports the song it was on, so nothing changes there.
+        app.stop_hybrid();
+        frame(&mut app);
+        assert_eq!(app.lyrics_uri.as_deref(), Some(SONG));
+        assert!(matches!(app.lyrics, Loadable::Loading));
         app.backend.shutdown();
     }
 
