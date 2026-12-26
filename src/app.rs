@@ -1139,6 +1139,8 @@ pub struct App {
     lyrics_retry_at: Option<Instant>,
     /// `Loaded(None)` when no lyrics are available.
     pub lyrics: Loadable<Option<crate::lyrics::Lyrics>>,
+    /// The listener gave the song the lyrics above themselves.
+    pub lyrics_own: bool,
     /// Whether the panel follows the current line. Manual scrolling disables
     /// it until Follow is used or the track changes.
     pub lyrics_following: bool,
@@ -1998,6 +2000,7 @@ impl App {
             lyrics_retries: 0,
             lyrics_retry_at: None,
             lyrics: Loadable::NotLoaded,
+            lyrics_own: false,
             lyrics_following: true,
             lyrics_line_shown: None,
             show_devices: false,
@@ -4067,8 +4070,15 @@ impl App {
                     }
                     Err(error) => log::warn!("rootlist unavailable: {error}"),
                 },
-                Event::Lyrics { uri, result } => {
-                    if self.lyrics_uri.as_deref() == Some(uri.as_str()) {
+                Event::LyricsFileChosen { uri, result } => {
+                    self.lyrics_file_chosen(uri, result);
+                }
+                Event::Lyrics { uri, result, own } => {
+                    // A search still on its way when the listener chose a
+                    // file has nothing to say any more.
+                    let superseded = self.lyrics_own && !own;
+                    if self.lyrics_uri.as_deref() == Some(uri.as_str()) && !superseded {
+                        self.lyrics_own = own;
                         self.lyrics = match result {
                             Ok(found) => Loadable::Loaded(found),
                             Err(error) => self.lyrics_failed(error, Instant::now()),
@@ -5779,13 +5789,52 @@ impl App {
         self.backend.send(Command::Credits(now.uri));
     }
 
+    /// Opens the file dialog for the playing song's lyrics.
+    fn choose_lyrics_file(&mut self) {
+        let Some(now) = self.now_playing().filter(|now| !now.is_episode) else {
+            return;
+        };
+        let kept = crate::own_lyrics::file(&self.dirs.own_lyrics_dir(), &now.uri);
+        self.backend.choose_lyrics_file(now.uri, kept);
+    }
+
+    /// The words are kept for the song they were chosen for, and show at
+    /// once if it is still the one playing.
+    fn lyrics_file_chosen(&mut self, uri: String, result: Result<crate::lyrics::Lyrics, String>) {
+        match result {
+            Ok(lyrics) => {
+                if self.lyrics_uri.as_deref() == Some(uri.as_str()) {
+                    self.lyrics = Loadable::Loaded(Some(lyrics));
+                    self.lyrics_own = true;
+                    self.lyrics_retry_at = None;
+                    self.lyrics_following = true;
+                    self.lyrics_line_shown = None;
+                }
+            }
+            Err(error) => {
+                log::warn!("a chosen lyrics file was refused: {error}");
+                self.toast_error(gettext(
+                    self.locale,
+                    "Couldn't read lyrics from that file. Choose an LRC or text file.",
+                ));
+            }
+        }
+    }
+
     /// Asks for the playing track's lyrics unless they are here or on the
     /// way. Podcasts have no lyrics to ask for.
     pub fn request_lyrics(&mut self) {
+        self.find_lyrics(false);
+    }
+
+    /// Asks for the playing track's lyrics as `request_lyrics` does, or,
+    /// with `forget_own`, for others than the ones the listener gave it.
+    fn find_lyrics(&mut self, forget_own: bool) {
         let Some(now) = self.now_playing() else {
             return;
         };
-        if self.lyrics_uri.as_deref() == Some(now.uri.as_str())
+        if !forget_own
+            && self.lyrics_uri.as_deref() == Some(now.uri.as_str())
             && !matches!(self.lyrics, Loadable::NotLoaded | Loadable::Failed(_))
         {
             return;
@@ -5795,6 +5844,7 @@ impl App {
             self.lyrics_retry_at = None;
         }
         self.lyrics_uri = Some(now.uri.clone());
+        self.lyrics_own = false;
         self.lyrics_following = true;
         self.lyrics_line_shown = None;
         if now.is_episode || self.offline {
@@ -5803,6 +5853,7 @@ impl App {
         }
         self.lyrics = Loadable::Loading;
         let local_file = self.local_file(&now.uri).map(std::path::Path::to_path_buf);
+        let kept = crate::own_lyrics::file(&self.dirs.own_lyrics_dir(), &now.uri);
         self.backend.send(Command::Lyrics(Box::new(LyricsRequest {
             uri: now.uri,
             query: crate::lyrics::Query {
@@ -5816,6 +5867,8 @@ impl App {
                 duration_ms: now.duration_ms,
             },
             local_file,
+            kept,
+            forget_kept: forget_own,
         })));
     }
 
@@ -19202,6 +19255,8 @@ impl App {
                 }
             }
             Action::OpenSkinsFolder => self.open_folder(self.dirs.skins_dir()),
+            Action::ChooseLyricsFile => self.choose_lyrics_file(),
+            Action::ForgetLyricsFile => self.find_lyrics(true),
             Action::ChooseLocalFilesFolder => self.backend.choose_local_files_folder(),
             Action::ForgetLocalFilesFolder => self.set_local_files_folder(None),
             Action::OpenLocalFilesFolder => {
@@ -24131,6 +24186,68 @@ mod tests {
         frame(&mut app);
         assert_eq!(app.lyrics_uri.as_deref(), Some(SONG));
         assert!(matches!(app.lyrics, Loadable::Loading));
+        app.backend.shutdown();
+    }
+
+    /// Words the listener chose for a song show at once, outlast a search
+    /// that was still on its way, and stay with that song alone.
+    #[test]
+    fn chosen_lyrics_belong_to_their_song_and_come_before_found_ones() {
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        let song = |uri: &str| {
+            Some(crate::player::LocalTrack {
+                uri: uri.into(),
+                ..Default::default()
+            })
+        };
+        let words = |text: &str| crate::lyrics::from_text(&format!("[00:01.00] {text}")).unwrap();
+        let shown = |app: &App| {
+            app.lyrics
+                .get()
+                .and_then(Option::as_ref)
+                .map(|lyrics| lyrics.lines[0].text.clone())
+        };
+        let found = |uri: &str, text: &str| Event::Lyrics {
+            uri: uri.into(),
+            result: Ok(Some(words(text))),
+            own: false,
+        };
+        let chosen = |uri: &str, result| Event::LyricsFileChosen {
+            uri: uri.into(),
+            result,
+        };
+        app.local.track = song("spotify:track:a");
+        app.local.playback = Playback::Playing;
+        app.request_lyrics();
+        app.handle_backend_events(vec![
+            chosen("spotify:track:a", Ok(words("mine"))),
+            found("spotify:track:a", "found"),
+        ]);
+        assert_eq!(shown(&app).as_deref(), Some("mine"));
+        assert!(app.lyrics_own);
+
+        // A file that is no lyrics says so and changes nothing.
+        app.handle_backend_events(vec![chosen("spotify:track:a", Err("no words".into()))]);
+        assert_eq!(shown(&app).as_deref(), Some("mine"));
+        assert_eq!(app.toasts.len(), 1);
+
+        // The next song started while the dialog was still open.
+        app.local.track = song("spotify:track:b");
+        app.request_lyrics();
+        assert!(!app.lyrics_own);
+        app.handle_backend_events(vec![
+            chosen("spotify:track:a", Ok(words("mine again"))),
+            found("spotify:track:b", "found for b"),
+        ]);
+        assert_eq!(shown(&app).as_deref(), Some("found for b"));
+
+        app.handle_backend_events(vec![chosen("spotify:track:b", Ok(words("b is mine")))]);
+        app.apply(Action::ForgetLyricsFile, &egui::Context::default());
+        assert!(!app.lyrics_own);
+        assert!(matches!(app.lyrics, Loadable::Loading));
+        app.handle_backend_events(vec![found("spotify:track:b", "found for b")]);
+        assert_eq!(shown(&app).as_deref(), Some("found for b"));
         app.backend.shutdown();
     }
 

@@ -405,7 +405,7 @@ pub(super) fn panel_contents(app: &mut App, ui: &mut egui::Ui, top: f32) {
     ui.add_space(top);
     header(app, ui, true);
     ui.add_space(8.0);
-    contents(app, ui);
+    contents(app, ui, false);
 }
 
 /// The lyrics as a card of the panel about the playing song, which has a
@@ -413,7 +413,7 @@ pub(super) fn panel_contents(app: &mut App, ui: &mut egui::Ui, top: f32) {
 pub(super) fn card_contents(app: &mut App, ui: &mut egui::Ui) {
     header(app, ui, false);
     ui.add_space(6.0);
-    contents(app, ui);
+    contents(app, ui, true);
 }
 
 fn header(app: &mut App, ui: &mut egui::Ui, closes: bool) {
@@ -452,6 +452,9 @@ fn header(app: &mut App, ui: &mut egui::Ui, closes: bool) {
             {
                 app.actions.push(Action::SetLyricsFullscreen(true));
             }
+            if app.now_playing().is_some_and(|now| !now.is_episode) {
+                own_lyrics_menu(app, ui);
+            }
             let loaded = matches!(&app.lyrics, Loadable::Loaded(Some(_)));
             if loaded
                 && !app.lyrics_following
@@ -470,7 +473,42 @@ fn header(app: &mut App, ui: &mut egui::Ui, closes: bool) {
     });
 }
 
-fn contents(app: &mut App, ui: &mut egui::Ui) {
+/// The menu that gives the playing song lyrics from a file.
+fn own_lyrics_menu(app: &mut App, ui: &mut egui::Ui) {
+    let palette = app.palette;
+    let locale = app.locale;
+    let more = theme::icon_button(
+        ui,
+        Icon::Ellipsis,
+        18.0,
+        palette.secondary,
+        palette.text,
+        &gettext(locale, "More"),
+    );
+    fastframe_ui::Menu::new().show(&more, |ui| {
+        if widgets::menu_item(
+            ui,
+            &palette,
+            Some(Icon::Plus),
+            &gettext(locale, "Add lyrics from a file"),
+        ) {
+            app.actions.push(Action::ChooseLyricsFile);
+        }
+        if app.lyrics_own
+            && widgets::menu_item(
+                ui,
+                &palette,
+                Some(Icon::Trash),
+                &gettext(locale, "Remove your lyrics"),
+            )
+        {
+            app.actions.push(Action::ForgetLyricsFile);
+        }
+    });
+}
+
+/// The words, or why there are none; `card` has little room for that.
+fn contents(app: &mut App, ui: &mut egui::Ui, card: bool) {
     let palette = app.palette;
     let Some(now) = app.now_playing() else {
         widgets::empty_state(
@@ -530,13 +568,34 @@ fn contents(app: &mut App, ui: &mut egui::Ui) {
             return;
         }
         Loadable::Loaded(None) => {
-            widgets::empty_state(
-                ui,
-                &palette,
-                Icon::Mic,
-                &gettext(app.locale, "No lyrics"),
-                &gettext(app.locale, "No lyrics found for this track."),
-            );
+            let message = gettext(app.locale, "No lyrics found for this track.");
+            if card {
+                ui.add_space(28.0);
+                ui.vertical_centered(|ui| {
+                    ui.add(egui::Label::new(
+                        egui::RichText::new(message)
+                            .font(theme::regular(14.0))
+                            .color(palette.secondary),
+                    ));
+                });
+            } else {
+                widgets::empty_state(
+                    ui,
+                    &palette,
+                    Icon::Mic,
+                    &gettext(app.locale, "No lyrics"),
+                    &message,
+                );
+            }
+            if !now.is_episode {
+                ui.add_space(12.0);
+                ui.vertical_centered(|ui| {
+                    let label = gettext(app.locale, "Add lyrics from a file");
+                    if theme::pill_button(ui, &palette, &label, false).clicked() {
+                        app.actions.push(Action::ChooseLyricsFile);
+                    }
+                });
+            }
             return;
         }
         Loadable::Loaded(Some(lyrics)) if lyrics.instrumental => {

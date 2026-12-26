@@ -906,6 +906,13 @@ pub enum Command {
         selected:
             std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
     },
+    /// Await a lyrics file for the song `uri` and keep its words at `kept`.
+    ChooseLyricsFile {
+        uri: String,
+        kept: std::path::PathBuf,
+        selected:
+            std::pin::Pin<Box<dyn std::future::Future<Output = Option<rfd::FileHandle>> + Send>>,
+    },
     /// Find the songs in the local files folder and the artist profiles' own
     /// folders (MP3, FLAC, MP4, M4P, M4A, WAV), off the UI thread, and look
     /// out for changes there. `None` stops looking.
@@ -1209,9 +1216,19 @@ pub struct LyricsRequest {
     /// The local file a `spotify:local:` track plays from, whose own
     /// lyrics come before LRCLIB's.
     pub local_file: Option<std::path::PathBuf>,
+    /// Where words the listener gave the song would be, which come before
+    /// any others.
+    pub kept: std::path::PathBuf,
+    /// Delete those first and find others.
+    pub forget_kept: bool,
 }
 
 pub enum Event {
+    /// The listener chose a lyrics file for the song `uri`.
+    LyricsFileChosen {
+        uri: String,
+        result: Result<crate::lyrics::Lyrics, String>,
+    },
     Soloist(crate::soloist::Update),
     AudioCacheCleared(Result<crate::storage::AudioCleared, crate::storage::ClearAudioError>),
     /// The picture chosen for the artist profile being edited, by its file
@@ -1331,6 +1348,8 @@ pub enum Event {
     Lyrics {
         uri: String,
         result: Result<Option<crate::lyrics::Lyrics>, String>,
+        /// The listener gave the song these words themselves.
+        own: bool,
     },
     /// Who made the track `uri`, or why that could not be read.
     Credits {
@@ -1715,6 +1734,22 @@ impl Backend {
             .set_title("Choose the local files folder")
             .pick_folder();
         self.send(Command::ChooseLocalFilesFolder {
+            selected: Box::pin(selected),
+        });
+    }
+
+    /// Construct the lyrics file dialog on the UI thread, like the cover's.
+    pub fn choose_lyrics_file(&self, uri: String, kept: std::path::PathBuf) {
+        if self.offline {
+            return;
+        }
+        let selected = rfd::AsyncFileDialog::new()
+            .set_title("Choose a lyrics file")
+            .add_filter("Lyrics (LRC or text)", crate::own_lyrics::EXTENSIONS)
+            .pick_file();
+        self.send(Command::ChooseLyricsFile {
+            uri,
+            kept,
             selected: Box::pin(selected),
         });
     }
@@ -2875,6 +2910,28 @@ impl Worker {
                     tokio::spawn(async move {
                         let folder = selected.await.map(|folder| folder.path().to_path_buf());
                         let _ = events.send(Event::LocalFilesFolderChosen(folder));
+                        waker.wake();
+                    });
+                }
+                Command::ChooseLyricsFile {
+                    uri,
+                    kept,
+                    selected,
+                } => {
+                    let events = self.events.clone();
+                    let waker = self.waker.clone();
+                    tokio::spawn(async move {
+                        let Some(file) = selected.await else {
+                            return;
+                        };
+                        let result = tokio::task::spawn_blocking(move || {
+                            crate::own_lyrics::keep(file.path(), &kept)
+                        })
+                        .await
+                        .map_err(anyhow::Error::from)
+                        .and_then(|result| result)
+                        .map_err(|error| format!("{error:#}"));
+                        let _ = events.send(Event::LyricsFileChosen { uri, result });
                         waker.wake();
                     });
                 }
@@ -5677,17 +5734,34 @@ impl Worker {
         let cache_dir = self.dirs.lyrics_cache_dir();
         let engine = self.engine.clone();
         tokio::spawn(async move {
-            // A local file's own words go first, then Spotify's: they
-            // follow the recording exactly. Everything else, a signed-out
-            // session included, falls back to LRCLIB.
-            let own = match request.local_file {
-                Some(file) => tokio::task::spawn_blocking(move || crate::local_tags::lyrics(&file))
-                    .await
-                    .ok()
-                    .flatten(),
-                None => None,
-            };
-            let exact = match own {
+            // The listener's own words go first, then a local file's, then
+            // Spotify's: they follow the recording exactly. Everything else,
+            // a signed-out session included, falls back to LRCLIB.
+            let (own, in_file) = tokio::task::spawn_blocking(move || {
+                if request.forget_kept
+                    && let Err(error) = crate::own_lyrics::forget(&request.kept)
+                {
+                    log::warn!("couldn't delete a song's own lyrics: {error:#}");
+                }
+                let own = crate::own_lyrics::read(&request.kept);
+                let in_file = match (&own, request.local_file) {
+                    (None, Some(file)) => crate::local_tags::lyrics(&file),
+                    _ => None,
+                };
+                (own, in_file)
+            })
+            .await
+            .unwrap_or_default();
+            if let Some(own) = own {
+                let _ = events.send(Event::Lyrics {
+                    uri: request.uri,
+                    result: Ok(Some(own)),
+                    own: true,
+                });
+                waker.wake();
+                return;
+            }
+            let exact = match in_file {
                 Some(found) => Some(found),
                 None => spotify_lyrics(engine, &request.uri, &cache_dir).await,
             };
@@ -5703,6 +5777,7 @@ impl Worker {
             let _ = events.send(Event::Lyrics {
                 uri: request.uri,
                 result,
+                own: false,
             });
             waker.wake();
         });

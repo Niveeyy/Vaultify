@@ -969,6 +969,16 @@ Choose the microphone button in the player bar, or press **L**, to open lyrics.
 A local file from a playlist shows the words in a `.lrc` file of the same name
 beside it, or in its own tags, and the cover in its tags; otherwise lyrics come
 from LRCLIB by its artist, title, album and length.
+
+To give any song lyrics of your own, a local file or one from Spotify, play it,
+open **More** (the three dots) above the lyrics and choose **Add lyrics from a
+file**. The app keeps a copy for that song and shows it before any other
+lyrics, so the file may move afterwards. Choosing another file replaces it, and
+**Remove your lyrics** in the same menu goes back to the ones it finds itself.
+An `.lrc` file gives each line the time it starts at, as in
+`[01:23.45] A line of the song`; a plain `.txt` file shows without following
+the song.
+
 A synced entry that times each word, as enhanced LRC files and many LRCLIB
 transcriptions do, fills the line as it is sung: the words already sung take
 the accent colour, the rest wait in the quiet one.

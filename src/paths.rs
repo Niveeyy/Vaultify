@@ -150,6 +150,12 @@ impl AppDirs {
         self.config.join("artist-pictures")
     }
 
+    /// The lyrics the listener gave songs themselves. See
+    /// [`crate::own_lyrics`].
+    pub fn own_lyrics_dir(&self) -> PathBuf {
+        self.config.join("lyrics")
+    }
+
     /// MilkDrop presets, as `.milk` files, in folders or not, with any
     /// textures they use in a `textures` folder inside.
     pub fn milkdrop_dir(&self) -> PathBuf {

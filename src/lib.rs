@@ -44,6 +44,7 @@ pub mod motion;
 pub mod new_releases;
 pub mod notch;
 pub mod opener;
+pub mod own_lyrics;
 pub mod paths;
 pub mod player;
 pub mod playlist_cover;
