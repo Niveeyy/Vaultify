@@ -1,0 +1,172 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "io.github.niveeyy.vaultify",
+  "Name": "Vaultify",
+  "Version": "1.0.0.0",
+  "Author": "Niveeyy",
+  "Description": "Controls Vaultify: pause, volume, repeat, artists and playlists.",
+  "URL": "https://github.com/Niveeyy/spotifast",
+  "Category": "Vaultify",
+  "CategoryIcon": "imgs/category",
+  "Icon": "imgs/plugin",
+  "CodePath": "bin/plugin.js",
+  "Nodejs": {
+    "Version": "24"
+  },
+  "SDKVersion": 3,
+  "Software": {
+    "MinimumVersion": "7.1"
+  },
+  "OS": [
+    {
+      "Platform": "windows",
+      "MinimumVersion": "10"
+    },
+    {
+      "Platform": "mac",
+      "MinimumVersion": "13"
+    }
+  ],
+  "Actions": [
+    {
+      "UUID": "io.github.niveeyy.vaultify.play-pause",
+      "Name": "Play/Pause",
+      "Tooltip": "Plays or pauses, and shows the cover",
+      "Icon": "imgs/play-pause-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/play-pause",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.volume-up",
+      "Name": "Volume up",
+      "Tooltip": "Raises the volume; hold to keep going",
+      "Icon": "imgs/volume-up-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/volume-up",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.volume-down",
+      "Name": "Volume down",
+      "Tooltip": "Lowers the volume; hold to keep going",
+      "Icon": "imgs/volume-down-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/volume-down",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.mute",
+      "Name": "Mute",
+      "Tooltip": "Mutes, or brings the sound back",
+      "Icon": "imgs/mute-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/mute",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.volume",
+      "Name": "Volume dial",
+      "Tooltip": "Turn for the volume, press to mute, tap to play or pause",
+      "Icon": "imgs/volume-list",
+      "Controllers": [
+        "Encoder"
+      ],
+      "States": [
+        {
+          "Image": "imgs/volume",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "Encoder": {
+        "layout": "$B1",
+        "Icon": "imgs/volume-list",
+        "TriggerDescription": {
+          "Rotate": "Volume",
+          "Push": "Mute",
+          "Touch": "Play/Pause"
+        }
+      },
+      "SupportedInMultiActions": false
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.repeat",
+      "Name": "Repeat",
+      "Tooltip": "Repeat off, everything, or this song",
+      "Icon": "imgs/repeat-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/repeat",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ]
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.artist",
+      "Name": "Start artist",
+      "Tooltip": "Plays an artist",
+      "Icon": "imgs/artist-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/artist",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "PropertyInspectorPath": "ui/target.html"
+    },
+    {
+      "UUID": "io.github.niveeyy.vaultify.playlist",
+      "Name": "Start playlist",
+      "Tooltip": "Plays a playlist",
+      "Icon": "imgs/playlist-list",
+      "Controllers": [
+        "Keypad"
+      ],
+      "States": [
+        {
+          "Image": "imgs/playlist",
+          "TitleAlignment": "bottom",
+          "FontSize": 10
+        }
+      ],
+      "PropertyInspectorPath": "ui/target.html"
+    }
+  ]
+}

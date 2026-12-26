@@ -257,6 +257,8 @@ jobs:
           python3 packaging/release-names.py dist "${{ steps.meta.outputs.tag }}"
           native-packages sign-checksums dist/checksums.txt --public-key assets/update-public-key.hex --key-env SPOTIFAST_UPDATE_SIGNING_KEY
           native-packages verify-checksums dist/checksums.txt --public-key assets/update-public-key.hex
+      - name: Stream Deck plugin
+        run: bash contrib/streamdeck/package.sh dist/vaultify.streamDeckPlugin
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v3

@@ -840,6 +840,9 @@ pub struct App {
     /// moves every frame; a device list changes when Spotify answers, which
     /// is seconds apart, so it is written when it changes instead.
     control_devices_stale: bool,
+    /// The playlists and artists, for its `library` verb. Written only when
+    /// a client asks.
+    control_library: Option<std::sync::Arc<std::sync::Mutex<String>>>,
     /// Sample data is loaded; Spotify requests are disabled.
     pub offline: bool,
     /// OS reports network path is available.
@@ -1817,6 +1820,7 @@ impl App {
             control_now_playing: None,
             control_devices: None,
             control_devices_stale: true,
+            control_library: None,
             offline: false,
             network_reachable: true,
             palette,
@@ -2186,6 +2190,7 @@ impl App {
         self.control_commands = Some(guard.commands());
         self.control_now_playing = Some(guard.now_playing_slot());
         self.control_devices = Some(guard.devices_slot());
+        self.control_library = Some(guard.library_slot());
     }
 
     /// Per-window setup: fonts, icons, loaders, theme. Called every time a
@@ -7232,6 +7237,10 @@ impl App {
                     Some(Action::PlaySearch { kind, query })
                 }
                 ControlCommand::RefreshDevices => Some(Action::RefreshDevices),
+                ControlCommand::RefreshLibrary => {
+                    self.publish_control_library();
+                    None
+                }
             };
             if let Some(action) = action {
                 self.actions.push(action);
@@ -7437,12 +7446,13 @@ impl App {
 
     /// One line for the control channel's `nowplaying` verb: tab-separated
     /// `state, title, artists, album, position_ms, duration_ms, volume,
-    /// shuffle, repeat, art_url, saved, device`, or
+    /// shuffle, repeat, art_url, saved, device, art_file`, or
     /// [`crate::single_instance::NOTHING_PLAYING`].
     ///
-    /// The last three are what a Stream Deck key needs and a media key does
-    /// not: something to draw, whether the heart is filled, and where the
-    /// sound is coming out. They are appended rather than woven in, so a
+    /// The last four are what a Stream Deck key needs and a media key does
+    /// not: something to draw, whether the heart is filled, where the sound
+    /// is coming out, and the cover's file on this computer, which is the
+    /// only way to a local song's cover. They are appended rather than woven in, so a
     /// script written against the older nine fields still reads correctly.
     fn control_snapshot(&self) -> String {
         let Some(now) = self.now_playing() else {
@@ -7464,6 +7474,10 @@ impl App {
             (None, true) => self.settings.device_name.as_str(),
             (None, false) => "",
         };
+        let art_file = match (&self.media_art, &now.art_url) {
+            (Some((known, file)), Some(url)) if known == url => file.to_string_lossy(),
+            _ => std::borrow::Cow::Borrowed(""),
+        };
         // Tabs separate the fields, so a tab inside one would shift the rest.
         // This runs every frame, and titles almost never contain one, so the
         // usual answer borrows rather than allocating a copy per field.
@@ -7474,7 +7488,7 @@ impl App {
             }
         }
         format!(
-            "{state}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{saved}\t{}",
+            "{state}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{saved}\t{}\t{}",
             clean(&now.title),
             clean(&now.subtitle),
             clean(&now.album_name),
@@ -7485,7 +7499,46 @@ impl App {
             now.repeat.api_name(),
             clean(now.art_url.as_deref().unwrap_or_default()),
             clean(device),
+            clean(&art_file),
         )
+    }
+
+    /// Writes the playlists and artists a client can offer to play. Followed
+    /// artists load only once their page is opened, so the first request
+    /// asks for them and a later one finds them.
+    fn publish_control_library(&mut self) {
+        let Some(slot) = self.control_library.clone() else {
+            return;
+        };
+        if self.network_reachable && !self.offline && !self.library.artists.loaded_once {
+            self.load_more(Page::Artists);
+        }
+        let entry = |kind: &str, name: &str, uri: &str| serde_json::json!({ "kind": kind, "name": name, "uri": uri });
+        let liked = self.user.as_ref().map(|user| {
+            let name = gettext(self.locale, "Liked Songs");
+            entry("playlist", &name, &crate::link::liked_songs_uri(&user.id))
+        });
+        let playlists = self.library.playlists.get().into_iter().flatten();
+        let entries: Vec<_> = liked
+            .into_iter()
+            .chain(playlists.map(|playlist| entry("playlist", &playlist.name, &playlist.uri)))
+            .chain(
+                self.settings
+                    .artist_profiles
+                    .iter()
+                    .map(|profile| entry("artist", &profile.name, &profile.uri())),
+            )
+            .chain(
+                self.library
+                    .artists
+                    .items
+                    .iter()
+                    .map(|artist| entry("artist", &artist.name, &artist.uri)),
+            )
+            .collect();
+        let snapshot = serde_json::to_string(&entries)
+            .unwrap_or_else(|_| crate::single_instance::EMPTY_LIBRARY.to_owned());
+        *slot.lock().unwrap_or_else(|p| p.into_inner()) = snapshot;
     }
 
     /// Last Spotify Connect device list as one JSON line.
@@ -50076,6 +50129,8 @@ mod tests {
                 // Local playback is this computer, which Spotify has not
                 // named because it is not a remote device.
                 "Vaultify",
+                // The cover has not been downloaded.
+                "",
             ]
         );
         // No devices seen yet is an empty array, not an empty string, so a
@@ -50572,6 +50627,57 @@ mod tests {
         );
         // Written once and not again until the next answer.
         assert!(!app.control_devices_stale);
+    }
+
+    /// A client can offer the listener's playlists, their own artist
+    /// profiles and the artists they follow.
+    #[test]
+    fn the_library_reaches_the_slot_when_a_client_asks() {
+        // #given
+        let mut app = headless_app();
+        let slot = std::sync::Arc::new(std::sync::Mutex::new(
+            crate::single_instance::EMPTY_LIBRARY.to_owned(),
+        ));
+        let queue: std::sync::Arc<std::sync::Mutex<Vec<ControlCommand>>> = Default::default();
+        app.control_library = Some(std::sync::Arc::clone(&slot));
+        app.control_commands = Some(std::sync::Arc::clone(&queue));
+        app.library.playlists = Loadable::Loaded(vec![Playlist {
+            name: "Night \"drive\"".to_owned(),
+            uri: "spotify:playlist:pl1".to_owned(),
+            ..Playlist::default()
+        }]);
+        app.library.artists.loaded_once = true;
+        app.library.artists.items = vec![Artist {
+            name: "The Band".to_owned(),
+            uri: "spotify:artist:ar1".to_owned(),
+            ..Artist::default()
+        }];
+        app.settings.artist_profiles = vec![crate::artist_profile::ArtistProfile {
+            id: "00ff".to_owned(),
+            name: "Me".to_owned(),
+            ..Default::default()
+        }];
+
+        // #when
+        queue
+            .lock()
+            .expect("the queue")
+            .push(ControlCommand::RefreshLibrary);
+        app.handle_control_commands();
+
+        // #then
+        let written: serde_json::Value =
+            serde_json::from_str(&slot.lock().expect("the slot")).expect("JSON");
+        assert_eq!(
+            written,
+            serde_json::json!([
+                { "kind": "playlist", "name": "Night \"drive\"", "uri": "spotify:playlist:pl1" },
+                { "kind": "artist", "name": "Me", "uri": "spotifast-local-artist:00ff" },
+                { "kind": "artist", "name": "The Band", "uri": "spotify:artist:ar1" },
+            ])
+        );
+        assert!(app.actions.is_empty());
+        app.backend.shutdown();
     }
 
     /// `play` and `pause` say what state to end in, so the one that would

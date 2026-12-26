@@ -457,7 +457,8 @@ a message instead when nothing matches.
 
 `now-playing` prints one readable line. `--raw` prints tab-separated fields:
 state, title, artists, album, position_ms, duration_ms, volume, shuffle,
-repeat, art_url, saved, and device. `saved` is `yes`, `no`, or `unknown` while
+repeat, art_url, saved, device, and art_file (the cover's file on this
+computer, empty until it is there). `saved` is `yes`, `no`, or `unknown` while
 loading. New fields are appended to keep older scripts working.
 
 `devices` lists Spotify Connect devices with the ID first and the active one
@@ -472,8 +473,9 @@ This is what the desktop runs when a link is clicked. On Linux, Spotifast is
 also an MPRIS player, so `playerctl --player=spotifast play-pause` and media
 keys work too.
 
-Launchers such as Raycast or Alfred, and the Stream Deck plugin, can use
-these commands. They reach Spotifast through a private channel only your user
+Launchers such as Raycast or Alfred can use these commands, and the
+[Stream Deck plugin](https://github.com/Niveeyy/spotifast/tree/main/contrib/streamdeck)
+uses the same channel. They reach Spotifast through a private channel only your user
 can open (on Windows, a loopback port that answers only requests carrying a
 random token). Use the command rather than the channel itself.
 

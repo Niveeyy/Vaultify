@@ -1,0 +1,43 @@
+{
+  "Name": "Vaultify",
+  "Description": "Steuert Vaultify: Pause, Lautstärke, Wiederholen, Künstler und Playlists.",
+  "io.github.niveeyy.vaultify.play-pause": {
+    "Name": "Wiedergabe/Pause",
+    "Tooltip": "Startet oder pausiert und zeigt das Cover"
+  },
+  "io.github.niveeyy.vaultify.volume-up": {
+    "Name": "Lauter",
+    "Tooltip": "Macht lauter, gedrückt halten für mehr"
+  },
+  "io.github.niveeyy.vaultify.volume-down": {
+    "Name": "Leiser",
+    "Tooltip": "Macht leiser, gedrückt halten für mehr"
+  },
+  "io.github.niveeyy.vaultify.mute": {
+    "Name": "Stumm",
+    "Tooltip": "Schaltet stumm oder den Ton wieder ein"
+  },
+  "io.github.niveeyy.vaultify.volume": {
+    "Name": "Lautstärke-Regler",
+    "Tooltip": "Drehen für die Lautstärke, drücken für stumm, tippen für Pause",
+    "Encoder": {
+      "TriggerDescription": {
+        "Rotate": "Lautstärke",
+        "Push": "Stumm",
+        "Touch": "Wiedergabe/Pause"
+      }
+    }
+  },
+  "io.github.niveeyy.vaultify.repeat": {
+    "Name": "Wiederholen",
+    "Tooltip": "Wiederholen aus, alles oder nur dieser Song"
+  },
+  "io.github.niveeyy.vaultify.artist": {
+    "Name": "Künstler starten",
+    "Tooltip": "Spielt einen Künstler ab"
+  },
+  "io.github.niveeyy.vaultify.playlist": {
+    "Name": "Playlist starten",
+    "Tooltip": "Spielt eine Playlist ab"
+  }
+}

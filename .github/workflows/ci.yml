@@ -44,6 +44,9 @@ jobs:
       - name: No review evidence in the tree
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/check-review-evidence.py
+      - name: Stream Deck plugin tests
+        if: ${{ !cancelled() }}
+        run: node --test contrib/streamdeck/test/plugin.test.js
       - name: Policy check regressions
         if: ${{ !cancelled() }}
         run: python3 .github/scripts/test-policy-checks.py
