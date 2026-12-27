@@ -1,40 +1,53 @@
-<p align="center">
-  <img src="docs/assets/images/logo.svg" alt="Vaultify logo" width="110" height="110">
-</p>
+<h1 align="center"><img src="docs/fork/banner-hero.webp" alt="Vaultify: the music you stream and the music you make, in one player" width="100%"></h1>
 
-<h1 align="center">Vaultify</h1>
+<h3 align="center">Your streaming library and your own files, finally in one place.</h3>
 
-<p align="center"><strong>Your streaming library and your own files, finally in one place.</strong></p>
+<p align="center">Free · Open source · Your music files stay on your PC</p>
 
 <p align="center">
-  <a href="https://github.com/Niveeyy/Vaultify/releases/latest"><img src="https://img.shields.io/badge/Download-Windows_%7C_Linux_%7C_macOS-C2187A?style=for-the-badge" alt="Download for Windows, Linux and macOS"></a>
+  <a href="https://github.com/Niveeyy/Vaultify/releases/latest"><img src="https://img.shields.io/badge/Download_for_Windows-E0288F?style=for-the-badge&logoColor=white" alt="Download for Windows" height="44"></a>
+  <a href="#linux-and-macos"><img src="https://img.shields.io/badge/macOS_(experimental)-8B2BB8?style=for-the-badge&logo=apple&logoColor=white" alt="macOS, experimental" height="44"></a>
+  <a href="#linux-and-macos"><img src="https://img.shields.io/badge/Linux_(experimental)-4A1470?style=for-the-badge&logo=linux&logoColor=white" alt="Linux, experimental" height="44"></a>
 </p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Built_with-Rust-orange" alt="Built with Rust">
-  <img src="https://img.shields.io/badge/Platform-Windows_%7C_Linux_and_macOS_(experimental)-blue" alt="Windows, with Linux and macOS as experiments">
   <img src="https://img.shields.io/badge/License-MIT-lightgrey" alt="MIT license">
 </p>
 
 <p align="center">
-  <img src="docs/fork/main.png" alt="A playlist with the tabs at the top and the floating player" width="900">
+  <a href="docs/fork/trailer.mp4"><img src="docs/fork/trailer-preview.webp" alt="Scenes from the Vaultify trailer" width="100%"></a>
 </p>
 
-<p align="center"><sub>Screenshots from the Windows app in German, with adjusted colours.</sub></p>
+<p align="center"><a href="docs/fork/trailer.mp4"><strong>▶ Watch the full trailer with sound (57 s)</strong></a></p>
+
+<p align="center">
+  <a href="#why">Why Vaultify?</a> · <a href="#albums">Your files</a> · <a href="#cover">Colours</a> · <a href="#more">More</a> · <a href="#changes">What’s new</a> · <a href="#start">Install</a>
+</p>
+
+<p align="center">
+  <img src="docs/fork/main.png" alt="A playlist with the tabs at the top and the floating player" width="100%">
+</p>
+
+<p align="center"><sub>Screenshots from the Windows app in German, with adjusted colours. The trailer shows a rebuilt interface with invented songs.</sub></p>
 
 > **Unofficial fork.** Vaultify is built on [crmne/spotifast](https://github.com/crmne/spotifast) and is not affiliated with it or with Spotify. The original app does not include the changes described here, so please don’t report problems with Vaultify there.
 
----
+<br>
 
-## ✨ Why Vaultify?
+<a name="why"></a>
+
+<h2><img src="docs/fork/banner-why.webp" alt="Why Vaultify?" width="100%"></h2>
 
 Some songs never made it to streaming: remixes, rare versions, your own edits. In your playlists they sit greyed out. Vaultify plays them right where they belong, between the songs streamed through **Spotify Soloist**, Spotify’s own player, and switches between the two automatically.
 
 It is a small native desktop app written in Rust, not a website in a window.
 
----
+<br>
 
-## 💿 Your files, as real albums
+<a name="albums"></a>
+
+<h2><img src="docs/fork/banner-albums.webp" alt="Your files, as real albums" width="100%"></h2>
 
 Local files are grouped into albums using their tags, sorted by disc and track number, with cover art. Click an album or artist name to jump straight to it.
 
@@ -67,21 +80,25 @@ Albums only look right if your files are tagged properly. You can edit the tags 
 
 Files without an album tag stay single songs. If a song is already in a Spotify playlist, changing its tags can break the match, so you may need to add it to the playlist again.
 
----
+<br>
 
-## 🎨 The whole app takes on the cover
+<a name="cover"></a>
+
+<h2><img src="docs/fork/banner-cover.webp" alt="The whole app wears the cover" width="100%"></h2>
 
 A soft gradient based on the current album cover fills the entire window and fades smoothly between songs. Black and grey covers stay neutral, colourful covers bring their colour. Prefer it plain? Turn it off in Settings.
 
----
+<br>
 
-## 🔧 More improvements
+<a name="more"></a>
+
+<h2><img src="docs/fork/banner-more.webp" alt="More improvements" width="100%"></h2>
 
 - 🔊 Volume stays put when switching between local and streamed songs
 - 🔤 Futura as the interface font, with Jost as fallback
 - 🖥️ Tabs at the top, a floating player and a layout made for vertical monitors too
 - 🎤 A panel for the playing song, with its cover, lyrics and credits
-- 📝 Your own lyrics for any song, from an LRC or text file (from the next version on)
+- 📝 Your own lyrics for any song, from an LRC or text file
 - 🖱️ Cleaner hover states and tidier long titles
 - 🔄 Updates come from this fork’s own signed releases
 - 🎵 Local files can be MP3, WAV, FLAC or M4A/MP4
@@ -90,9 +107,11 @@ A soft gradient based on the current album cover fills the entire window and fad
   <img src="docs/fork/artist.png" alt="An artist page in an upright window" width="600">
 </p>
 
----
+<br>
 
-## 📋 What changed and what’s next
+<a name="changes"></a>
+
+<h2><img src="docs/fork/banner-changes.webp" alt="What changed and what’s next" width="100%"></h2>
 
 As of 27 December 2026.
 
@@ -147,9 +166,11 @@ As of 27 December 2026.
 - **Monthly recap:** what you listened to most, local files included.
 - **Your own songs in Spotify playlists:** adding local files to a playlist from inside Vaultify. It is not clear yet whether this is possible.
 
----
+<br>
 
-## 🚀 Get started
+<a name="start"></a>
+
+<h2><img src="docs/fork/banner-start.webp" alt="Get started" width="100%"></h2>
 
 1. Download the `.msi` from the [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) and run it. The installer is not code-signed, so Windows SmartScreen may show a warning.
 2. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8989/login` and **Web API** ticked.
