@@ -20,7 +20,7 @@ hero:
   text: "Spotify, native and fast."
   tagline: Spotify's desktop app runs inside a copy of Chromium. Spotifast is a lightweight Spotify client for Linux, macOS and Windows, written in Rust, with a ten-band equalizer, Winamp skins and MilkDrop built in.
   download:
-    windows: https://github.com/Niveeyy/spotifast/releases/latest
+    windows: https://github.com/Niveeyy/Vaultify/releases/latest
   actions:
     - star: true
   note: Built with [fastframe](https://fastframe.dev).
@@ -31,5 +31,5 @@ hero:
 {:/nomarkdown}
 
 <script type="application/ld+json">
-{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Spotifast","url":"https://spotifast.rocks/","downloadUrl":"https://github.com/Niveeyy/spotifast/releases/latest","softwareVersion":"{{ site.spotifast_version }}","operatingSystem":"Linux, macOS, Windows","applicationCategory":"MultimediaApplication","softwareRequirements":"Spotify Premium for playback","license":"https://github.com/Niveeyy/spotifast/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://spotifast.rocks/screenshot.png","screenshot":["https://spotifast.rocks/assets/images/home/home-light.webp","https://spotifast.rocks/assets/images/home/home-dark.webp"],"author":{"@type":"Person","name":"Carmine Paolino","url":"https://paolino.me"}}
+{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Spotifast","url":"https://spotifast.rocks/","downloadUrl":"https://github.com/Niveeyy/Vaultify/releases/latest","softwareVersion":"{{ site.spotifast_version }}","operatingSystem":"Linux, macOS, Windows","applicationCategory":"MultimediaApplication","softwareRequirements":"Spotify Premium for playback","license":"https://github.com/Niveeyy/Vaultify/blob/main/LICENSE","isAccessibleForFree":true,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"image":"https://spotifast.rocks/screenshot.png","screenshot":["https://spotifast.rocks/assets/images/home/home-light.webp","https://spotifast.rocks/assets/images/home/home-dark.webp"],"author":{"@type":"Person","name":"Carmine Paolino","url":"https://paolino.me"}}
 </script>

@@ -80,7 +80,7 @@ no analytics.
 
 ## Questions
 
-See the [contributing guide](https://github.com/Niveeyy/spotifast/blob/main/CONTRIBUTING.md).
+See the [contributing guide](https://github.com/Niveeyy/Vaultify/blob/main/CONTRIBUTING.md).
 
 ## Optional Spotify Soloist
 

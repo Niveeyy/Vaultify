@@ -7,7 +7,7 @@
 <p align="center"><strong>Your streaming library and your own files, finally in one place.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/Niveeyy/spotifast/releases/latest"><img src="https://img.shields.io/badge/Download-Windows_%7C_Linux_%7C_macOS-C2187A?style=for-the-badge" alt="Download for Windows, Linux and macOS"></a>
+  <a href="https://github.com/Niveeyy/Vaultify/releases/latest"><img src="https://img.shields.io/badge/Download-Windows_%7C_Linux_%7C_macOS-C2187A?style=for-the-badge" alt="Download for Windows, Linux and macOS"></a>
 </p>
 
 <p align="center">
@@ -94,48 +94,52 @@ A soft gradient based on the current album cover fills the entire window and fad
 
 ## 📋 What changed and what’s next
 
-As of 26 December 2026.
+As of 27 December 2026.
 
 ### ✅ Released
 
 | Version | What changed |
 | --- | --- |
-| [1.0.0](https://github.com/Niveeyy/spotifast/releases/tag/v1.0.0) | New layout, your own artist profile, a panel for the playing song, a new logo, the changes from Spotifast 0.18.1 beta 3, and a first experimental Mac download. Details below |
-| [0.18.102](https://github.com/Niveeyy/spotifast/releases/tag/v0.18.102) | New name: Vaultify. Magenta login screen, credit to the original in the app, first experimental Linux build |
-| [0.18.101](https://github.com/Niveeyy/spotifast/releases/tag/v0.18.101) | Fork label in Settings, released to test automatic updates |
-| [0.18.100](https://github.com/Niveeyy/spotifast/releases/tag/v0.18.100) | Local albums, local music on artist pages, cover gradient, new interface font, Windows installer and updates from this fork |
-| [fork-v0.1](https://github.com/Niveeyy/spotifast/releases/tag/fork-v0.1) | Local files play inside your playlists, alongside Spotify Soloist |
+| [1.1.0](https://github.com/Niveeyy/Vaultify/releases/tag/v1.1.0) | Your own lyrics from a file, a Stream Deck plugin, and less memory use with local covers. Details below |
+| [1.0.0](https://github.com/Niveeyy/Vaultify/releases/tag/v1.0.0) | New layout, your own artist profile, a panel for the playing song, a new logo, the changes from Spotifast 0.18.1 beta 3, and a first experimental Mac download. Details below |
+| [0.18.102](https://github.com/Niveeyy/Vaultify/releases/tag/v0.18.102) | New name: Vaultify. Magenta login screen, credit to the original in the app, first experimental Linux build |
+| [0.18.101](https://github.com/Niveeyy/Vaultify/releases/tag/v0.18.101) | Fork label in Settings, released to test automatic updates |
+| [0.18.100](https://github.com/Niveeyy/Vaultify/releases/tag/v0.18.100) | Local albums, local music on artist pages, cover gradient, new interface font, Windows installer and updates from this fork |
+| [fork-v0.1](https://github.com/Niveeyy/Vaultify/releases/tag/fork-v0.1) | Local files play inside your playlists, alongside Spotify Soloist |
 
 **Fixed since the first version:**
 
 - The volume no longer resets when switching between local and streamed songs.
 - Automatic updates come from this fork, so the original app no longer replaces it.
 
-### 🛠️ Ready for the next release
+### 📦 New in 1.1.0
 
-- **Stream Deck plugin:** one key for pause, next song and starting over, with the cover on it, keys for volume, shuffle, repeat, likes and a sleep timer, and keys with pictures that start an artist or a playlist, your own artist profile included. [How to install it](contrib/streamdeck/README.md).
+- **Your own lyrics:** add them to any song, local or from Spotify, from an `.lrc` or `.txt` file ([#23](https://github.com/Niveeyy/Vaultify/pull/23)).
+- **Stream Deck plugin:** one key for pause, next song and starting over, with the cover on it, keys for volume, shuffle, repeat, likes and a sleep timer, and keys with pictures that start an artist or a playlist, your own artist profile included ([#22](https://github.com/Niveeyy/Vaultify/pull/22)). [How to install it](contrib/streamdeck/README.md).
+- **Less memory:** large covers of local files are scaled down to the size they are shown at ([#24](https://github.com/Niveeyy/Vaultify/pull/24)).
+- **Fixed:** a Spotify song's lyrics no longer stay on screen when a local file plays next ([#23](https://github.com/Niveeyy/Vaultify/pull/23)).
 
 ### 📦 New in 1.0.0
 
 **New:**
 
-- **New layout:** tabs at the top instead of the sidebar, a new Home, a floating player bar, redesigned album and search pages, and proper support for vertical monitors. `Ctrl+B` brings the sidebar back ([#6](https://github.com/Niveeyy/spotifast/pull/6), [#12](https://github.com/Niveeyy/spotifast/pull/12)).
-- **Your own artist profile:** a page for the music you make, with your name, picture and songs. WAV files work now too ([#17](https://github.com/Niveeyy/spotifast/pull/17)).
-- **Now playing panel:** cover, lyrics and credits of the current song, beside the page ([#13](https://github.com/Niveeyy/spotifast/pull/13)).
-- **New logo:** a V made of music bars replaces the original app’s green play icon ([#8](https://github.com/Niveeyy/spotifast/pull/8)).
-- **Shuffle:** remembered separately for each playlist and album ([#9](https://github.com/Niveeyy/spotifast/pull/9)).
-- **Updates on Windows:** a copy that can’t update itself, such as one you built yourself, now offers to install the new version from inside the app instead of only linking to GitHub ([#16](https://github.com/Niveeyy/spotifast/pull/16)).
-- **From the original app:** a sleep timer, quick search with `Ctrl+K`, word-by-word lyrics, Indonesian and Vietnamese, and many playback fixes from [crmne/spotifast](https://github.com/crmne/spotifast) ([#10](https://github.com/Niveeyy/spotifast/pull/10)).
-- **macOS download:** a first build for Apple silicon and Intel. It is experimental, and nobody has opened it on a Mac yet ([#2](https://github.com/Niveeyy/spotifast/pull/2)).
+- **New layout:** tabs at the top instead of the sidebar, a new Home, a floating player bar, redesigned album and search pages, and proper support for vertical monitors. `Ctrl+B` brings the sidebar back ([#6](https://github.com/Niveeyy/Vaultify/pull/6), [#12](https://github.com/Niveeyy/Vaultify/pull/12)).
+- **Your own artist profile:** a page for the music you make, with your name, picture and songs. WAV files work now too ([#17](https://github.com/Niveeyy/Vaultify/pull/17)).
+- **Now playing panel:** cover, lyrics and credits of the current song, beside the page ([#13](https://github.com/Niveeyy/Vaultify/pull/13)).
+- **New logo:** a V made of music bars replaces the original app’s green play icon ([#8](https://github.com/Niveeyy/Vaultify/pull/8)).
+- **Shuffle:** remembered separately for each playlist and album ([#9](https://github.com/Niveeyy/Vaultify/pull/9)).
+- **Updates on Windows:** a copy that can’t update itself, such as one you built yourself, now offers to install the new version from inside the app instead of only linking to GitHub ([#16](https://github.com/Niveeyy/Vaultify/pull/16)).
+- **From the original app:** a sleep timer, quick search with `Ctrl+K`, word-by-word lyrics, Indonesian and Vietnamese, and many playback fixes from [crmne/spotifast](https://github.com/crmne/spotifast) ([#10](https://github.com/Niveeyy/Vaultify/pull/10)).
+- **macOS download:** a first build for Apple silicon and Intel. It is experimental, and nobody has opened it on a Mac yet ([#2](https://github.com/Niveeyy/Vaultify/pull/2)).
 
 **Fixed:**
 
-- **Visualizer:** with Soloist on, the option to turn off the one in the player bar is always there for local files. It used to be missing until you had streamed a song ([#15](https://github.com/Niveeyy/spotifast/pull/15)).
-- **Liked Songs:** songs liked in one go no longer show in the wrong order ([#14](https://github.com/Niveeyy/spotifast/pull/14)).
-- **Links:** help and download links in the app lead to this fork instead of the original app ([#4](https://github.com/Niveeyy/spotifast/pull/4)).
-- **Sidebar on German Macs:** the Library heading no longer disappears when it is too wide ([#7](https://github.com/Niveeyy/spotifast/pull/7)).
-- **Translations:** the fork credit is available in every language the app supports ([#3](https://github.com/Niveeyy/spotifast/pull/3)).
-- **Safer releases:** a release only goes out once all its checks pass and the Linux app has been started successfully ([#1](https://github.com/Niveeyy/spotifast/pull/1)).
+- **Visualizer:** with Soloist on, the option to turn off the one in the player bar is always there for local files. It used to be missing until you had streamed a song ([#15](https://github.com/Niveeyy/Vaultify/pull/15)).
+- **Liked Songs:** songs liked in one go no longer show in the wrong order ([#14](https://github.com/Niveeyy/Vaultify/pull/14)).
+- **Links:** help and download links in the app lead to this fork instead of the original app ([#4](https://github.com/Niveeyy/Vaultify/pull/4)).
+- **Sidebar on German Macs:** the Library heading no longer disappears when it is too wide ([#7](https://github.com/Niveeyy/Vaultify/pull/7)).
+- **Translations:** the fork credit is available in every language the app supports ([#3](https://github.com/Niveeyy/Vaultify/pull/3)).
+- **Safer releases:** a release only goes out once all its checks pass and the Linux app has been started successfully ([#1](https://github.com/Niveeyy/Vaultify/pull/1)).
 
 ### 🗓️ Ideas for later
 
@@ -147,7 +151,7 @@ As of 26 December 2026.
 
 ## 🚀 Get started
 
-1. Download the `.msi` from the [latest release](https://github.com/Niveeyy/spotifast/releases/latest) and run it. The installer is not code-signed, so Windows SmartScreen may show a warning.
+1. Download the `.msi` from the [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) and run it. The installer is not code-signed, so Windows SmartScreen may show a warning.
 2. Create an app in the [Spotify developer dashboard](https://developer.spotify.com/dashboard) with the redirect URI `http://127.0.0.1:8989/login` and **Web API** ticked.
 3. Paste its Client ID into Vaultify and sign in. Playback needs **Spotify Premium**.
 4. Set up Spotify Soloist when asked.
@@ -155,7 +159,7 @@ As of 26 December 2026.
 
 ### Linux and macOS
 
-The [latest release](https://github.com/Niveeyy/spotifast/releases/latest) also has builds for Linux and macOS. **They are experimental and have not been tried by hand.**
+The [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) also has builds for Linux and macOS. **They are experimental and have not been tried by hand.**
 
 - **Linux x64:** an AppImage and a `.tar.gz`. The automatic tests run on Linux.
 - **macOS:** a `.dmg` for Apple silicon and Intel. It is not notarized by Apple, so macOS blocks it at first. To open it anyway, go to **System Settings → Privacy & Security** and choose **Open Anyway**.
@@ -173,8 +177,8 @@ The [latest release](https://github.com/Niveeyy/spotifast/releases/latest) also 
 Only needed for development. On Windows this requires Rust, Git and the Visual Studio Build Tools.
 
 ```sh
-git clone https://github.com/Niveeyy/spotifast.git
-cd spotifast
+git clone https://github.com/Niveeyy/Vaultify.git
+cd Vaultify
 cargo build --release --no-default-features --features soloist-native-audio
 ```
 

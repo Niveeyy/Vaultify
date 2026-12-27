@@ -50,6 +50,9 @@
     <control>keyboard</control>
   </supports>
   <releases>
+    <release version="1.1.0" date="2026-12-27">
+      <url>https://github.com/Niveeyy/Vaultify/releases/tag/v1.1.0</url>
+    </release>
     <release version="1.0.0" date="2026-12-26">
       <url>https://github.com/Niveeyy/spotifast/releases/tag/v1.0.0</url>
     </release>
