@@ -149,7 +149,7 @@ As of 27 December 2026.
 - **Shuffle:** remembered separately for each playlist and album ([#9](https://github.com/Niveeyy/Vaultify/pull/9)).
 - **Updates on Windows:** a copy that can’t update itself, such as one you built yourself, now offers to install the new version from inside the app instead of only linking to GitHub ([#16](https://github.com/Niveeyy/Vaultify/pull/16)).
 - **From the original app:** a sleep timer, quick search with `Ctrl+K`, word-by-word lyrics, Indonesian and Vietnamese, and many playback fixes from [crmne/spotifast](https://github.com/crmne/spotifast) ([#10](https://github.com/Niveeyy/Vaultify/pull/10)).
-- **macOS download:** a first build for Apple silicon and Intel. It is experimental, and nobody has opened it on a Mac yet ([#2](https://github.com/Niveeyy/Vaultify/pull/2)).
+- **macOS download:** a first build for Apple silicon and Intel. It is experimental ([#2](https://github.com/Niveeyy/Vaultify/pull/2)).
 
 **Fixed:**
 
@@ -180,16 +180,18 @@ As of 27 December 2026.
 
 ### Linux and macOS
 
-The [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) also has builds for Linux and macOS. **They are experimental and have not been tried by hand.**
+The [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) also has builds for Linux and macOS. **They are experimental.** The Mac version has been tried by hand on one Mac so far, the Linux version not at all.
 
 - **Linux x64:** an AppImage and a `.tar.gz`. The automatic tests run on Linux.
 - **macOS:** a `.dmg` for Apple silicon and Intel. It is not notarized by Apple, so macOS blocks it at first. To open it anyway, go to **System Settings → Privacy & Security** and choose **Open Anyway**.
+  - **Newer Macs with an Apple chip:** it works on a MacBook Neo, including signing in to Spotify. Other models should work too.
+  - **Intel Macs:** not tested yet.
 
 ---
 
 ## ⚠️ Good to know
 
-- This is a personal, experimental project, tried out by hand only on Windows. I may not update it or answer bug reports, so use it at your own risk.
+- This is a personal, experimental project, tried out by hand mainly on Windows. I may not update it or answer bug reports, so use it at your own risk.
 - Local files are not visible to other Spotify Connect devices.
 - The equalizer does not affect Soloist audio on Windows.
 
