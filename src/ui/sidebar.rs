@@ -2885,9 +2885,9 @@ mod ordering_tests {
         let mut app = app("grid-art");
         app.library.playlists.get_mut().unwrap()[0].images = images.clone();
         let entries = rows(&app);
-        let row = entries[0].row(&app);
-        assert_eq!(row.image.as_deref(), Some("64"));
-        assert_eq!(row.grid_image.as_deref(), Some("300"));
+        assert_eq!(entries[0].cover(&app, 64).as_deref(), Some("64"));
+        assert_eq!(entries[0].cover(&app, 300).as_deref(), Some("300"));
+        assert_eq!(entries[0].row(&app).grid_image.as_deref(), Some("300"));
         assert_eq!(pick_image(&images, 640), Some("640"));
         app.backend.shutdown();
     }
