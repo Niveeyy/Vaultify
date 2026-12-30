@@ -500,6 +500,10 @@ Opening the heart's checklist looks for the playing song in the same way in up
 to 20 playlists not loaded in full, the playing one first, but only over the
 playback session: without it they stay marked as unknown.
 Once confirmed, the new rows appear locally at once.
+An addition that includes a `spotify:local:` file is sent over the playback
+session instead (`/playlist/v2/playlist/{id}/changes`), up to 100 rows per
+request, because the Web API refuses such files. It carries each file's
+artist, album, title and length, never its audio or its path.
 Since 0.8.0,
 a drop into an open editable playlist sends its chosen insertion position
 through the same Web API grant. Duplicate checks and confirmation retain that

@@ -15120,6 +15120,13 @@ impl App {
             self.toast(gettext(self.locale, "Loading…").into_owned());
             return;
         }
+        if let Some(id) = album_uri.strip_prefix(crate::local_player::LOCAL_ALBUM_URI_PREFIX) {
+            self.add_local_album_to_target(
+                &format!("{}{id}", crate::local_player::LOCAL_ALBUM_ID_PREFIX),
+                target,
+            );
+            return;
+        }
         if util::uri_kind(&album_uri) != Some("album") {
             return;
         }
@@ -15175,6 +15182,32 @@ impl App {
             request,
         });
         self.toast(gettext(self.locale, "Loading…").into_owned());
+    }
+
+    /// Adds the songs of an album in the local files folder, in its order.
+    /// Liked Songs takes none of them: Spotify keeps no local file there.
+    fn add_local_album_to_target(&mut self, id: &str, target: AlbumAddTarget) {
+        let AlbumAddTarget::Playlist {
+            id: playlist_id,
+            name,
+            position,
+        } = target
+        else {
+            return;
+        };
+        let Some(album) = self.local_index.albums.get(id) else {
+            return;
+        };
+        let resolve = |name: &str| self.local_artist_id(name);
+        let model_album = album.to_model_album(&resolve);
+        let items: Vec<PlayableItem> = album
+            .tracks
+            .iter()
+            .map(|track| PlayableItem::Track(track.to_model_track(Some(&model_album), &resolve)))
+            .collect();
+        if !items.is_empty() {
+            self.request_playlist_add(playlist_id, name, items, position);
+        }
     }
 
     fn receive_album_playlist_tracks(
@@ -15719,20 +15752,14 @@ impl App {
         let Some(page) = self.playlist_pages.get(id) else {
             return Vec::new();
         };
-        let existing: HashSet<&str> = page
+        let existing = page
             .items
             .items
             .iter()
             .filter_map(PlaylistItem::playable)
             .map(PlayableItem::uri)
-            .chain(page.local_additions.iter().map(String::as_str))
-            .collect();
-        items
-            .iter()
-            .map(PlayableItem::uri)
-            .filter(|uri| existing.contains(*uri))
-            .map(str::to_string)
-            .collect()
+            .chain(page.local_additions.iter().map(String::as_str));
+        crate::session_reads::duplicates_among(existing, items.iter().map(PlayableItem::uri))
     }
 
     /// Plays a playlist's `spotify:local:` songs from `folder`, or none.
@@ -17276,7 +17303,7 @@ impl App {
                     items.iter().cloned().map(|item| PlaylistItem {
                         added_at: added_at.clone(),
                         added_by: added_by.clone(),
-                        is_local: false,
+                        is_local: item.uri().starts_with(LOCAL_URI_PREFIX),
                         item: Some(item),
                         track: None,
                     }),
@@ -45545,6 +45572,85 @@ mod tests {
         assert_eq!(app.page(), &Page::Artists);
         assert_eq!(app.local_artist_id("my name"), Some("namesake".into()));
         assert_eq!(app.local_index.albums.len(), 1);
+    }
+
+    /// A local album goes into a Spotify playlist whole: its rows show at
+    /// once as local files, and the write names each file's link.
+    #[test]
+    fn a_local_album_is_added_to_a_playlist() {
+        use crate::local_player::{LOCAL_ALBUM_URI_PREFIX, LocalLibraryIndex, LocalTrackMeta};
+        let mut app = headless_app();
+        app.backend.set_offline(true);
+        let uris = ["One", "Two"]
+            .map(|title| crate::local_player::format_local_uri("My Name", "First", title, 60));
+        let songs = uris
+            .iter()
+            .zip(["One", "Two"])
+            .map(|(uri, title)| LocalTrackMeta {
+                uri_key: local_file_key(uri),
+                uri: uri.clone(),
+                path: format!("/music/{title}.mp3").into(),
+                title: title.into(),
+                artist_raw: "My Name".into(),
+                artists: vec!["My Name".into()],
+                album_artist: None,
+                album: Some("First".into()),
+                disc_number: None,
+                track_number: None,
+                year: None,
+                duration_ms: 60_000,
+                art_url: String::new(),
+            })
+            .collect();
+        app.local_index = Arc::new(LocalLibraryIndex::build(songs));
+        let album = app.local_index.albums.values().next().unwrap().uri.clone();
+        assert!(album.starts_with(LOCAL_ALBUM_URI_PREFIX));
+        playlist_with_rows(&mut app, &["spotify:track:one"]);
+        let drag = |target| Action::AddAlbumToTarget {
+            album: DragAlbum {
+                uri: album.clone(),
+                title: "First".into(),
+                image: None,
+            },
+            target,
+        };
+        let ctx = egui::Context::default();
+
+        app.apply(drag(AlbumAddTarget::LikedSongs), &ctx);
+        assert!(app.backend.take_playlist_add_requests().is_empty());
+
+        app.apply(
+            drag(AlbumAddTarget::Playlist {
+                id: "edit".into(),
+                name: "Edit".into(),
+                position: None,
+            }),
+            &ctx,
+        );
+        assert!(matches!(
+            app.backend.take_playlist_add_requests().as_slice(),
+            [ApiRequest::AddToPlaylist { playlist_id, uris: sent, position: None, .. }]
+                if playlist_id == "edit" && *sent == uris
+        ));
+        let rows = &app.playlist_pages["edit"].items.items;
+        assert_eq!(rows.len(), 3);
+        assert!(!rows[0].is_local && rows[1].is_local && rows[2].is_local);
+
+        // Again, the playlist already holds them.
+        app.apply(
+            drag(AlbumAddTarget::Playlist {
+                id: "edit".into(),
+                name: "Edit".into(),
+                position: None,
+            }),
+            &ctx,
+        );
+        assert!(app.backend.take_playlist_add_requests().is_empty());
+        assert!(matches!(
+            &app.dialog,
+            Some(Dialog::ConfirmPlaylistDuplicates { duplicate_uris, .. })
+                if *duplicate_uris == uris
+        ));
     }
 
     /// A picture that arrives for a dialog closed meanwhile changes nothing.

@@ -723,17 +723,160 @@ pub async fn playlist_duplicates(
         return Ok(Vec::new());
     }
     let (_, present) = playlist_uris(session, id).await?;
-    Ok(duplicates_among(&present, uris))
+    Ok(duplicates_among(
+        present.iter().map(String::as_str),
+        uris.iter().map(String::as_str),
+    ))
 }
 
-/// The entries of `wanted` found in `present`, in `wanted`'s order.
-fn duplicates_among(present: &[String], wanted: &[String]) -> Vec<String> {
-    let present: std::collections::HashSet<&str> = present.iter().map(String::as_str).collect();
+/// The entries of `wanted` found in `present`, in `wanted`'s order. A local
+/// file is found however Spotify wrote its link; see [`same_local_file`].
+pub(crate) fn duplicates_among<'a>(
+    present: impl IntoIterator<Item = &'a str>,
+    wanted: impl IntoIterator<Item = &'a str>,
+) -> Vec<String> {
+    let present: std::collections::HashSet<&str> = present.into_iter().collect();
+    let mut files = None;
     wanted
-        .iter()
-        .filter(|uri| present.contains(uri.as_str()))
-        .cloned()
+        .into_iter()
+        .filter(|uri| {
+            present.contains(uri)
+                || local_uri_parts(uri).is_some_and(|wanted| {
+                    files
+                        .get_or_insert_with(|| {
+                            present
+                                .iter()
+                                .filter_map(|uri| local_uri_parts(uri))
+                                .collect::<Vec<_>>()
+                        })
+                        .iter()
+                        .any(|file| same_local_file(file, &wanted))
+                })
+        })
+        .map(str::to_string)
         .collect()
+}
+
+/// Whether two playlist links are the same file to Spotify's clients, which
+/// drop the blanks around a file's tags and may round its length up.
+fn same_local_file(a: &LocalUriParts, b: &LocalUriParts) -> bool {
+    a.artist.trim_ascii() == b.artist.trim_ascii()
+        && a.album.trim_ascii() == b.album.trim_ascii()
+        && a.track.trim_ascii() == b.track.trim_ascii()
+        && a.duration.abs_diff(b.duration) <= std::time::Duration::from_secs(1)
+}
+
+/// How many rows one playlist change adds, as many as a Web API request.
+const ADDED_ROWS: usize = 100;
+
+/// Adds `uris` through Spotify's playlist service instead of the Web API,
+/// which refuses `spotify:local:` files. At `position`, or after the last
+/// row. Every client of the account then lists the files, by their tags and
+/// length alone: the audio stays on this computer. Each change is based on
+/// the revision it counted its rows in, so a list edited meanwhile refuses it
+/// rather than taking the songs in another place. Returns the new snapshot
+/// when Spotify reports it.
+pub async fn add_playlist_rows(
+    session: &Session,
+    id: &str,
+    uris: &[String],
+    position: Option<u32>,
+) -> anyhow::Result<Option<String>> {
+    const CHANGED: &str = "The playlist changed meanwhile. Check it and try again.";
+    let mut after = None;
+    for (part, uris) in uris.chunks(ADDED_ROWS).enumerate() {
+        let list = window(session, id, 0, 0)
+            .await
+            .map_err(|failure| match failure {
+                Failure::Definitive(error) => anyhow::anyhow!("{error}"),
+                Failure::Retry(error) => error,
+            })?;
+        let rows = total(&list);
+        let index = match position {
+            Some(position) => position
+                .saturating_add((part * ADDED_ROWS) as u32)
+                .min(rows),
+            None => rows,
+        };
+        let changes = addition_changes(
+            &list.revision,
+            &session.username(),
+            jiff::Timestamp::now().as_millisecond(),
+            index,
+            uris,
+        );
+        // librespot sends a change once: it is not idempotent.
+        let bytes = session
+            .spclient()
+            .post_playlist_changes(&SpotifyId::from_base62(id)?, &changes)
+            .await
+            .map_err(|error| match error.kind {
+                ErrorKind::Aborted => anyhow::anyhow!(CHANGED),
+                _ => anyhow::anyhow!("Spotify did not add the songs: {error}"),
+            })?;
+        after = SelectedListContent::parse_from_bytes(&bytes)
+            .ok()
+            .map(|answer| answer.revision().to_vec())
+            .filter(|revision| !revision.is_empty())
+            .map(|revision| snapshot(&revision));
+    }
+    Ok(after)
+}
+
+/// One change that puts `uris` before the row at `index`, dated and signed
+/// as Spotify's own clients do.
+fn addition_changes(
+    revision: &[u8],
+    user: &str,
+    timestamp_ms: i64,
+    index: u32,
+    uris: &[String],
+) -> librespot_protocol::playlist4_external::ListChanges {
+    use librespot_protocol::playlist4_external::{Add, ItemAttributes, Op, op};
+    let mut add = Add::new();
+    add.set_from_index(index as i32);
+    add.items = uris
+        .iter()
+        .map(|uri| {
+            let mut attributes = ItemAttributes::new();
+            attributes.set_added_by(user.to_string());
+            attributes.set_timestamp(timestamp_ms);
+            let mut item = Item::new();
+            item.set_uri(playlist_local_uri(uri));
+            item.attributes = protobuf::MessageField::some(attributes);
+            item
+        })
+        .collect();
+    let mut op = Op::new();
+    op.set_kind(op::Kind::ADD);
+    op.add = protobuf::MessageField::some(add);
+    list_changes(revision, user, timestamp_ms, vec![op])
+}
+
+/// A local file's link as Spotify's clients write it, without the blanks
+/// around its tags. Any other link stays as it is.
+fn playlist_local_uri(uri: &str) -> String {
+    let Some(LocalUriParts {
+        artist,
+        album,
+        track,
+        duration,
+    }) = local_uri_parts(uri)
+    else {
+        return uri.to_string();
+    };
+    let text = |bytes: &[u8]| {
+        String::from_utf8(bytes.to_vec()).map(|text| {
+            text.trim_matches(|c: char| c.is_whitespace() || c == '\0')
+                .to_string()
+        })
+    };
+    match (text(&artist), text(&album), text(&track)) {
+        (Ok(artist), Ok(album), Ok(track)) => {
+            crate::local_player::format_local_uri(&artist, &album, &track, duration.as_secs())
+        }
+        _ => uri.to_string(),
+    }
 }
 
 /// The list's revision and every row's URI, read page by page from the
@@ -879,7 +1022,7 @@ fn removal_changes(
     timestamp_ms: i64,
     indices: &[(u32, String)],
 ) -> librespot_protocol::playlist4_external::ListChanges {
-    use librespot_protocol::playlist4_external::{ChangeInfo, Delta, ListChanges, Op, Rem, op};
+    use librespot_protocol::playlist4_external::{Op, Rem, op};
     let ops = indices
         .iter()
         .map(|(index, uri)| {
@@ -895,6 +1038,17 @@ fn removal_changes(
             op
         })
         .collect();
+    list_changes(revision, user, timestamp_ms, ops)
+}
+
+/// `ops` as one change by `user`, based on the list's `revision`.
+fn list_changes(
+    revision: &[u8],
+    user: &str,
+    timestamp_ms: i64,
+    ops: Vec<librespot_protocol::playlist4_external::Op>,
+) -> librespot_protocol::playlist4_external::ListChanges {
+    use librespot_protocol::playlist4_external::{ChangeInfo, Delta, ListChanges};
     let mut info = ChangeInfo::new();
     info.set_user(user.to_string());
     info.set_timestamp(timestamp_ms);
@@ -2670,18 +2824,14 @@ mod tests {
     /// in the order asked; a song the list lacks is not one.
     #[test]
     fn duplicates_are_the_asked_songs_the_list_holds() {
-        let present: Vec<String> = ["spotify:track:a", "spotify:track:b", "spotify:track:a"]
-            .map(String::from)
-            .to_vec();
-        let wanted: Vec<String> = ["spotify:track:c", "spotify:track:b", "spotify:track:a"]
-            .map(String::from)
-            .to_vec();
+        let present = ["spotify:track:a", "spotify:track:b", "spotify:track:a"];
+        let wanted = ["spotify:track:c", "spotify:track:b", "spotify:track:a"];
         assert_eq!(
-            duplicates_among(&present, &wanted),
+            duplicates_among(present, wanted),
             vec!["spotify:track:b".to_string(), "spotify:track:a".to_string()]
         );
-        assert!(duplicates_among(&present, &["spotify:track:z".into()]).is_empty());
-        assert!(duplicates_among(&[], &wanted).is_empty());
+        assert!(duplicates_among(present, ["spotify:track:z"]).is_empty());
+        assert!(duplicates_among([], wanted).is_empty());
     }
 
     #[test]
@@ -3038,6 +3188,80 @@ mod tests {
             removals,
             vec![(4, 1, vec!["a"], false), (0, 1, vec!["a"], false)]
         );
+    }
+
+    #[test]
+    fn additions_insert_dated_rows_against_the_revision() {
+        let changes = addition_changes(
+            b"revision",
+            "dummy-user",
+            1_700_000_000_000,
+            7,
+            &[
+                "spotify:local:+The+Artist:An+Album:A%20Song+:215".into(),
+                TRACK.into(),
+            ],
+        );
+        let decoded = librespot_protocol::playlist4_external::ListChanges::parse_from_bytes(
+            &changes.write_to_bytes().unwrap(),
+        )
+        .unwrap();
+        assert_eq!(decoded.base_revision(), b"revision");
+        let [delta] = decoded.deltas.as_slice() else {
+            panic!("one change");
+        };
+        assert_eq!(delta.info.user(), "dummy-user");
+        let [op] = delta.ops.as_slice() else {
+            panic!("one operation");
+        };
+        assert_eq!(
+            op.kind(),
+            librespot_protocol::playlist4_external::op::Kind::ADD
+        );
+        assert_eq!(op.add.from_index(), 7);
+        let rows: Vec<(&str, &str, i64)> = op
+            .add
+            .items
+            .iter()
+            .map(|item| {
+                (
+                    item.uri(),
+                    item.attributes.added_by(),
+                    item.attributes.timestamp(),
+                )
+            })
+            .collect();
+        assert_eq!(
+            rows,
+            [
+                (
+                    "spotify:local:The+Artist:An+Album:A+Song:215",
+                    "dummy-user",
+                    1_700_000_000_000
+                ),
+                (TRACK, "dummy-user", 1_700_000_000_000),
+            ]
+        );
+    }
+
+    /// Spotify's own apps may write the same file's link with other escapes,
+    /// or a second longer.
+    #[test]
+    fn a_local_file_is_a_duplicate_however_its_link_is_written() {
+        let file = "spotify:local:The+Artist:An+Album:A+Song:215";
+        for listed in [
+            file,
+            "spotify:local:The%20Artist:An%20Album:A%20Song:215",
+            "spotify:local:The+Artist:An+Album:A+Song:216",
+        ] {
+            assert_eq!(duplicates_among([TRACK, listed], [file]), [file]);
+        }
+        for listed in [
+            "spotify:local:The+Artist:An+Album:A+Song:230",
+            "spotify:local:The+Artist:Another+Album:A+Song:215",
+        ] {
+            assert!(duplicates_among([listed], [file]).is_empty());
+        }
     }
 
     /// Another market's ranking must not replace the account's own or worldwide list.
