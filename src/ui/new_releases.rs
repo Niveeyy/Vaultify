@@ -10,7 +10,9 @@ use crate::i18n::gettext;
 use crate::model::{Action, Loadable, Page, RowContext};
 use crate::theme::{self, Icon};
 
-use super::collection::{Table, remember_table_items, songs_and_duration, table, table_items_hit};
+use super::collection::{
+    Table, remember_table_items, songs_and_duration, table, table_items_hit, table_uris,
+};
 use super::widgets;
 
 pub fn page(app: &mut App, ui: &mut egui::Ui) {
@@ -97,11 +99,7 @@ pub fn page(app: &mut App, ui: &mut egui::Ui) {
             remember_table_items(app, Page::NewReleases, generation, generation, names, rows)
         }
     };
-    let uris: Arc<[String]> = items
-        .iter()
-        .map(|(item, _, _)| item.uri().to_string())
-        .collect::<Vec<_>>()
-        .into();
+    let uris = table_uris(ui.ctx(), &items);
 
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 18.0;

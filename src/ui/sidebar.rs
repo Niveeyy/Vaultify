@@ -4,7 +4,7 @@ use egui::{Align, CornerRadius, Frame, Layout, Margin, Rect, Sense, Vec2, pos2, 
 
 use crate::api::models::pick_image;
 use crate::app::App;
-use crate::i18n::{Locale, gettext};
+use crate::i18n::gettext;
 use crate::model::{
     Action, AlbumAddTarget, Dialog, DragAlbum, DragEntry, DragTrack, Loadable, Page,
 };
@@ -14,13 +14,12 @@ use crate::theme::{self, Icon, Palette};
 const DEFAULT_ROW_HEIGHT: f32 = 60.0;
 const COMPACT_ROW_HEIGHT: f32 = 32.0;
 
+/// One row of a shelf, with only what filtering, sorting and pinning need.
+/// The shelf is put together again every frame, so what a row shows (`Row`)
+/// is made for the rows on screen alone.
 struct Entry {
-    image: Option<String>,
-    grid_image: Option<String>,
+    source: Source,
     name: String,
-    subtitle: String,
-    grid_subtitle: String,
-    page: Page,
     uri: String,
     round: bool,
     liked: bool,
@@ -37,7 +36,177 @@ struct Entry {
     added_at: Option<i64>,
 }
 
+/// Where a row's details come from: its place in the loaded library.
+#[derive(Clone, Copy)]
+enum Source {
+    Liked,
+    Folder,
+    Playlist(usize),
+    Album(usize),
+    Artist(usize),
+    /// One of the listener's own artist profiles.
+    Profile(usize),
+    Show(usize),
+}
+
+/// An entry with everything drawing it takes.
+struct Row<'a> {
+    entry: &'a Entry,
+    image: Option<String>,
+    grid_image: Option<String>,
+    subtitle: String,
+    grid_subtitle: String,
+    page: Page,
+}
+
+impl std::ops::Deref for Row<'_> {
+    type Target = Entry;
+
+    fn deref(&self) -> &Entry {
+        self.entry
+    }
+}
+
 impl Entry {
+    fn new(source: Source, name: String, uri: String) -> Self {
+        Self {
+            source,
+            name,
+            uri,
+            round: matches!(source, Source::Artist(_) | Source::Profile(_)),
+            liked: matches!(source, Source::Liked),
+            owned: false,
+            editable: false,
+            playlist_index: None,
+            folder: None,
+            depth: 0,
+            added_at: None,
+        }
+    }
+
+    /// The row as it is drawn, from the library it was listed from.
+    fn row<'a>(&'a self, app: &App) -> Row<'a> {
+        let locale = app.locale;
+        // Not found only if the library changed since the shelf was listed.
+        let nothing = || (String::new(), String::new(), Page::Home);
+        let (subtitle, grid_subtitle, page) = match self.source {
+            Source::Liked => {
+                let total = app.liked_songs_total();
+                (
+                    match total {
+                        Some(total) => locale.liked_song_count(total),
+                        None => gettext(locale, "Playlist").into_owned(),
+                    },
+                    total.map_or_else(String::new, |total| locale.song_count(total)),
+                    Page::LikedSongs,
+                )
+            }
+            Source::Folder => {
+                let count = self.folder.as_ref().map_or(0, |(_, _, count)| *count) as u32;
+                (
+                    locale.folder_playlist_count(count),
+                    locale.playlist_count(count),
+                    Page::Home,
+                )
+            }
+            Source::Playlist(index) => app
+                .library
+                .playlists
+                .get()
+                .and_then(|playlists| playlists.get(index))
+                .map(|playlist| {
+                    (
+                        // Translators: {owner} is the name of the playlist's owner.
+                        gettext(locale, "Playlist • {owner}")
+                            .replace("{owner}", playlist.owner_name()),
+                        playlist.owner_name().to_string(),
+                        Page::Playlist(playlist.id.clone()),
+                    )
+                })
+                .unwrap_or_else(nothing),
+            Source::Album(index) => app
+                .library
+                .albums
+                .items
+                .get(index)
+                .map(|saved| {
+                    let album = &saved.album;
+                    let artists = crate::api::models::join_names(
+                        album.artists.iter().map(|artist| artist.name.as_str()),
+                    );
+                    (
+                        format!("{} • {artists}", app.album_kind_label(album)),
+                        artists,
+                        Page::Album(album.id.clone()),
+                    )
+                })
+                .unwrap_or_else(nothing),
+            Source::Artist(index) => app
+                .library
+                .artists
+                .items
+                .get(index)
+                .map(|artist| {
+                    (
+                        gettext(locale, "Artist").into_owned(),
+                        String::new(),
+                        Page::Artist(artist.id.clone()),
+                    )
+                })
+                .unwrap_or_else(nothing),
+            Source::Profile(index) => app
+                .settings
+                .artist_profiles
+                .get(index)
+                .map(|profile| {
+                    let label = gettext(locale, "Your artist profile").into_owned();
+                    let page = Page::Artist(app.profile_artist(profile).id);
+                    (label.clone(), label, page)
+                })
+                .unwrap_or_else(nothing),
+            Source::Show(index) => app
+                .library
+                .shows
+                .items
+                .get(index)
+                .map(|saved| {
+                    (
+                        // Translators: {publisher} is the podcast's publisher.
+                        gettext(locale, "Podcast • {publisher}")
+                            .replace("{publisher}", &saved.show.publisher),
+                        saved.show.publisher.clone(),
+                        Page::Show(saved.show.id.clone()),
+                    )
+                })
+                .unwrap_or_else(nothing),
+        };
+        Row {
+            entry: self,
+            image: self.cover(app, app.art_px(ROW_ART)),
+            grid_image: self.cover(app, app.art_px(super::widgets::CARD_ART)),
+            subtitle,
+            grid_subtitle,
+            page,
+        }
+    }
+
+    /// The row's artwork for a picture `px` pixels wide.
+    fn cover(&self, app: &App, px: u32) -> Option<String> {
+        let library = &app.library;
+        let images = match self.source {
+            Source::Liked | Source::Folder => return None,
+            Source::Playlist(index) => &library.playlists.get()?.get(index)?.images,
+            Source::Album(index) => &library.albums.items.get(index)?.album.images,
+            Source::Artist(index) => &library.artists.items.get(index)?.images,
+            Source::Profile(index) => {
+                let profile = app.settings.artist_profiles.get(index)?;
+                return pick_image(&app.profile_artist(profile).images, px).map(str::to_string);
+            }
+            Source::Show(index) => &library.shows.items.get(index)?.show.images,
+        };
+        pick_image(images, px).map(str::to_string)
+    }
+
     fn ordering_key(&self) -> &str {
         if self.liked {
             LIKED_SONGS_KEY
@@ -235,7 +404,7 @@ fn finish_entry_interaction(
     app: &mut App,
     ui: &mut egui::Ui,
     response: &egui::Response,
-    entry: &Entry,
+    entry: &Row,
     cover_took_click: bool,
     custom_order: bool,
     drop_allowed: bool,
@@ -335,29 +504,11 @@ fn accepts_playlist_add_drop(ctx: &egui::Context, entry: &Entry) -> bool {
 }
 
 fn liked_entry(app: &App) -> Entry {
-    let liked_total = app.liked_songs_total();
-    let subtitle = match liked_total {
-        Some(total) => app.locale.liked_song_count(total),
-        None => gettext(app.locale, "Playlist").into_owned(),
-    };
-    let grid_subtitle = liked_total.map_or_else(String::new, |total| app.locale.song_count(total));
-    Entry {
-        image: None,
-        grid_image: None,
-        name: gettext(app.locale, "Liked Songs").into_owned(),
-        subtitle,
-        grid_subtitle,
-        page: Page::LikedSongs,
-        uri: String::new(),
-        round: false,
-        liked: true,
-        owned: false,
-        editable: false,
-        playlist_index: None,
-        folder: None,
-        depth: 0,
-        added_at: None,
-    }
+    Entry::new(
+        Source::Liked,
+        gettext(app.locale, "Liked Songs").into_owned(),
+        String::new(),
+    )
 }
 
 pub(crate) fn selected_sort(app: &App, shelf: Filter) -> LibrarySort {
@@ -761,13 +912,11 @@ fn playlist_rows(app: &App, sort: LibrarySort, needle: &str, entries: &mut Vec<E
                 continue;
             }
             entries.push(playlist_entry(
-                app.locale,
                 playlist,
                 index,
                 user_id.unwrap_or(""),
                 app.can_edit_playlist(playlist),
                 0,
-                EntryArt::of(app),
             ));
         }
     }
@@ -818,25 +967,17 @@ fn folder_rows(app: &App, user_id: &str, entries: &mut Vec<Entry>) {
                 }
                 let collapsed = app.collapsed_folders.contains(id);
                 entries.push(Entry {
-                    image: None,
-                    grid_image: None,
-                    name: if name.is_empty() {
-                        gettext(app.locale, "Folder").into_owned()
-                    } else {
-                        name.clone()
-                    },
-                    subtitle: app.locale.folder_playlist_count(count as u32),
-                    grid_subtitle: app.locale.playlist_count(count as u32),
-                    page: Page::Home,
-                    uri: String::new(),
-                    round: false,
-                    liked: false,
-                    owned: false,
-                    editable: false,
-                    playlist_index: None,
                     folder: Some((id.clone(), collapsed, count)),
                     depth,
-                    added_at: None,
+                    ..Entry::new(
+                        Source::Folder,
+                        if name.is_empty() {
+                            gettext(app.locale, "Folder").into_owned()
+                        } else {
+                            name.clone()
+                        },
+                        String::new(),
+                    )
                 });
                 if collapsed {
                     hidden_from = Some(depth);
@@ -869,13 +1010,11 @@ fn folder_rows(app: &App, user_id: &str, entries: &mut Vec<Entry>) {
                     continue;
                 }
                 entries.push(playlist_entry(
-                    app.locale,
                     playlist,
                     *index,
                     user_id,
                     app.can_edit_playlist(playlist),
                     depth,
-                    EntryArt::of(app),
                 ));
             }
         }
@@ -888,13 +1027,11 @@ fn folder_rows(app: &App, user_id: &str, entries: &mut Vec<Entry>) {
         }
         if !seen.contains(playlist.uri.as_str()) {
             entries.push(playlist_entry(
-                app.locale,
                 playlist,
                 index,
                 user_id,
                 app.can_edit_playlist(playlist),
                 0,
-                EntryArt::of(app),
             ));
         }
     }
@@ -971,48 +1108,23 @@ fn folder_playlists(rootlist: &[crate::player::RootlistEntry], id: &str) -> usiz
     count
 }
 
-/// The artwork widths a row and a grid card ask for on this display.
-#[derive(Clone, Copy)]
-struct EntryArt {
-    row: u32,
-    grid: u32,
-}
-
-impl EntryArt {
-    fn of(app: &App) -> Self {
-        Self {
-            row: app.art_px(ROW_ART),
-            grid: app.art_px(super::widgets::CARD_ART),
-        }
-    }
-}
-
 fn playlist_entry(
-    locale: Locale,
     playlist: &crate::api::models::Playlist,
     index: usize,
     user_id: &str,
     editable: bool,
     depth: u8,
-    art: EntryArt,
 ) -> Entry {
     Entry {
-        image: pick_image(&playlist.images, art.row).map(str::to_string),
-        grid_image: pick_image(&playlist.images, art.grid).map(str::to_string),
-        name: playlist.name.clone(),
-        // Translators: {owner} is the name of the playlist's owner.
-        subtitle: gettext(locale, "Playlist • {owner}").replace("{owner}", playlist.owner_name()),
-        grid_subtitle: playlist.owner_name().to_string(),
-        page: Page::Playlist(playlist.id.clone()),
-        uri: playlist.uri.clone(),
-        round: false,
-        liked: false,
         owned: playlist.owned_by(user_id),
         editable,
         playlist_index: Some(index),
-        folder: None,
         depth,
-        added_at: None,
+        ..Entry::new(
+            Source::Playlist(index),
+            playlist.name.clone(),
+            playlist.uri.clone(),
+        )
     }
 }
 
@@ -1358,7 +1470,6 @@ fn shelf(
     area: egui::ScrollArea,
 ) -> egui::scroll_area::ScrollAreaOutput<()> {
     let palette = app.palette;
-    let locale = app.locale;
     // Make sure the selected shelf is loading.
     match filter {
         Filter::Playlists => {}
@@ -1393,10 +1504,15 @@ fn shelf(
 
     let needle = app.library.filter.trim().to_lowercase();
     let mut entries: Vec<Entry> = Vec::new();
-    let art = EntryArt::of(app);
     let mut loading = false;
     let mut error: Option<String> = None;
     let mut more_page: Option<Page> = None;
+    // Reading a date takes longer than the rest of an entry.
+    let added = |value: Option<&str>| {
+        (sort == LibrarySort::RecentlyAdded)
+            .then(|| saved_time(value))
+            .flatten()
+    };
     match filter {
         Filter::Playlists => {
             playlist_rows(app, sort, &needle, &mut entries);
@@ -1407,7 +1523,7 @@ fn shelf(
             }
         }
         Filter::Albums => {
-            for saved in &app.library.albums.items {
+            for (index, saved) in app.library.albums.items.iter().enumerate() {
                 let album = &saved.album;
                 if !needle.is_empty()
                     && !album.name.to_lowercase().contains(&needle)
@@ -1418,25 +1534,9 @@ fn shelf(
                 {
                     continue;
                 }
-                let artists = crate::api::models::join_names(
-                    album.artists.iter().map(|artist| artist.name.as_str()),
-                );
                 entries.push(Entry {
-                    image: pick_image(&album.images, art.row).map(str::to_string),
-                    grid_image: pick_image(&album.images, art.grid).map(str::to_string),
-                    name: album.name.clone(),
-                    subtitle: format!("{} • {artists}", app.album_kind_label(album)),
-                    grid_subtitle: artists,
-                    page: Page::Album(album.id.clone()),
-                    uri: album.uri.clone(),
-                    round: false,
-                    liked: false,
-                    owned: false,
-                    editable: false,
-                    playlist_index: None,
-                    folder: None,
-                    depth: 0,
-                    added_at: saved_time(saved.added_at.as_deref()),
+                    added_at: added(saved.added_at.as_deref()),
+                    ..Entry::new(Source::Album(index), album.name.clone(), album.uri.clone())
                 });
             }
             loading = app.library.albums.loading && app.library.albums.items.is_empty();
@@ -1446,41 +1546,16 @@ fn shelf(
             }
         }
         Filter::Artists => {
-            let own = app
-                .settings
-                .artist_profiles
-                .iter()
-                .map(|profile| (app.profile_artist(profile), true));
-            let followed = app.library.artists.items.iter().cloned();
-            for (artist, own) in own.chain(followed.map(|artist| (artist, false))) {
-                if !needle.is_empty() && !artist.name.to_lowercase().contains(&needle) {
-                    continue;
+            let mut list = |source, artist: &crate::api::models::Artist| {
+                if needle.is_empty() || artist.name.to_lowercase().contains(&needle) {
+                    entries.push(Entry::new(source, artist.name.clone(), artist.uri.clone()));
                 }
-                entries.push(Entry {
-                    image: pick_image(&artist.images, art.row).map(str::to_string),
-                    grid_image: pick_image(&artist.images, art.grid).map(str::to_string),
-                    name: artist.name.clone(),
-                    subtitle: if own {
-                        gettext(locale, "Your artist profile").into_owned()
-                    } else {
-                        gettext(locale, "Artist").into_owned()
-                    },
-                    grid_subtitle: if own {
-                        gettext(locale, "Your artist profile").into_owned()
-                    } else {
-                        String::new()
-                    },
-                    page: Page::Artist(artist.id.clone()),
-                    uri: artist.uri.clone(),
-                    round: true,
-                    liked: false,
-                    owned: false,
-                    editable: false,
-                    playlist_index: None,
-                    folder: None,
-                    depth: 0,
-                    added_at: None,
-                });
+            };
+            for (index, profile) in app.settings.artist_profiles.iter().enumerate() {
+                list(Source::Profile(index), &app.profile_artist(profile));
+            }
+            for (index, artist) in app.library.artists.items.iter().enumerate() {
+                list(Source::Artist(index), artist);
             }
             loading = app.library.artists.loading && app.library.artists.items.is_empty();
             error = app.library.artists.error.clone();
@@ -1489,7 +1564,7 @@ fn shelf(
             }
         }
         Filter::Podcasts => {
-            for saved in &app.library.shows.items {
+            for (index, saved) in app.library.shows.items.iter().enumerate() {
                 let show = &saved.show;
                 // Audiobooks arrive as shows, but librespot can't play them.
                 if app.audiobook_shows.contains(&show.uri) {
@@ -1499,23 +1574,8 @@ fn shelf(
                     continue;
                 }
                 entries.push(Entry {
-                    image: pick_image(&show.images, art.row).map(str::to_string),
-                    grid_image: pick_image(&show.images, art.grid).map(str::to_string),
-                    name: show.name.clone(),
-                    // Translators: {publisher} is the podcast's publisher.
-                    subtitle: gettext(locale, "Podcast • {publisher}")
-                        .replace("{publisher}", &show.publisher),
-                    grid_subtitle: show.publisher.clone(),
-                    page: Page::Show(show.id.clone()),
-                    uri: show.uri.clone(),
-                    round: false,
-                    liked: false,
-                    owned: false,
-                    editable: false,
-                    playlist_index: None,
-                    folder: None,
-                    depth: 0,
-                    added_at: saved_time(saved.added_at.as_deref()),
+                    added_at: added(saved.added_at.as_deref()),
+                    ..Entry::new(Source::Show(index), show.name.clone(), show.uri.clone())
                 });
             }
             loading = app.library.shows.loading && app.library.shows.items.is_empty();
@@ -1623,7 +1683,7 @@ fn shelf(
             });
             let art = app.backend.art().clone();
             super::widgets::virtual_rows(ui, entries.len(), row_height, |ui, index| {
-                let entry = &entries[index];
+                let entry = &entries[index].row(app);
                 if !app.settings.sidebar_compact
                     && let Some(image) = &entry.image
                 {
@@ -2032,7 +2092,7 @@ fn library_grid(
                 entries
                     .get(index)
                     .filter(|entry| !entry.liked && entry.folder.is_none())
-                    .and_then(|entry| entry.grid_image.clone().or_else(|| entry.image.clone()))
+                    .and_then(|entry| entry.cover(app, app.art_px(super::widgets::CARD_ART)))
             },
         );
     }
@@ -2043,7 +2103,7 @@ fn library_grid(
             let start = row * layout.columns;
             let end = (start + layout.columns).min(entries.len());
             for index in start..end {
-                let entry = &entries[index];
+                let entry = &entries[index].row(app);
                 let entry_id = (
                     entry.ordering_key(),
                     entry.liked,
@@ -2380,15 +2440,7 @@ fn full_playlist_order(app: &App) -> Vec<String> {
         .iter()
         .enumerate()
         .map(|(index, playlist)| {
-            playlist_entry(
-                app.locale,
-                playlist,
-                index,
-                app.user_id().unwrap_or(""),
-                false,
-                0,
-                EntryArt::of(app),
-            )
+            playlist_entry(playlist, index, app.user_id().unwrap_or(""), false, 0)
         })
         .collect();
     entries.push(liked_entry(app));
@@ -2488,8 +2540,6 @@ mod ordering_tests {
     use crate::api::models::Playlist;
     use crate::settings::Settings;
 
-    const TEST_ART: EntryArt = EntryArt { row: 64, grid: 300 };
-
     /// Create an isolated demo application with deliberately nonalphabetical rows
     /// and known recent plays so ordering tests can distinguish each sort mode.
     fn app(name: &str) -> App {
@@ -2553,9 +2603,7 @@ mod ordering_tests {
             .unwrap()
             .iter()
             .enumerate()
-            .map(|(index, playlist)| {
-                playlist_entry(Locale::English, playlist, index, "", false, 0, TEST_ART)
-            })
+            .map(|(index, playlist)| playlist_entry(playlist, index, "", false, 0))
             .collect()
     }
 
@@ -2834,14 +2882,65 @@ mod ordering_tests {
                 height: Some(width),
             })
             .to_vec();
-        let playlist = Playlist {
-            images: images.clone(),
-            ..Default::default()
-        };
-        let entry = playlist_entry(Locale::English, &playlist, 0, "", false, 0, TEST_ART);
-        assert_eq!(entry.image.as_deref(), Some("64"));
-        assert_eq!(entry.grid_image.as_deref(), Some("300"));
+        let mut app = app("grid-art");
+        app.library.playlists.get_mut().unwrap()[0].images = images.clone();
+        let entries = rows(&app);
+        let row = entries[0].row(&app);
+        assert_eq!(row.image.as_deref(), Some("64"));
+        assert_eq!(row.grid_image.as_deref(), Some("300"));
         assert_eq!(pick_image(&images, 640), Some("640"));
+        app.backend.shutdown();
+    }
+
+    /// Rows are listed, sorted and pinned with little more than a name, and
+    /// look up the rest by their place in the library: each still shows its
+    /// own item wherever sorting put it.
+    #[test]
+    fn a_sorted_row_shows_its_own_item() {
+        let mut app = app("row-details");
+        let playlists = app.library.playlists.get_mut().unwrap();
+        for playlist in playlists.iter_mut() {
+            playlist.owner.id = Some(format!("owner-{}", playlist.id));
+            playlist.owner.display_name = Some(format!("Owner {}", playlist.id));
+        }
+        app.settings.pinned_contexts = vec![uri("c")];
+        app.settings
+            .library_sort
+            .insert(Filter::Playlists, LibrarySort::Name);
+        let entries = projected(&app, "");
+        assert_eq!(ids(&entries).iter().filter(|id| !id.is_empty()).count(), 4);
+        for entry in entries.iter().filter(|entry| !entry.liked) {
+            let id = entry.uri.rsplit(':').next().unwrap();
+            let row = entry.row(&app);
+            assert_eq!(row.page, Page::Playlist(id.into()));
+            assert_eq!(row.subtitle, format!("Playlist • Owner {id}"));
+            assert_eq!(row.grid_subtitle, format!("Owner {id}"));
+        }
+        let liked = entries.iter().find(|entry| entry.liked).unwrap();
+        assert_eq!(liked.row(&app).page, Page::LikedSongs);
+
+        // Every other shelf points at its own list.
+        let album = &app.library.albums.items[1].album;
+        let entry = Entry::new(Source::Album(1), album.name.clone(), album.uri.clone());
+        assert_eq!(entry.row(&app).page, Page::Album(album.id.clone()));
+        assert!(
+            entry
+                .row(&app)
+                .subtitle
+                .ends_with(&entry.row(&app).grid_subtitle)
+        );
+        let artist = &app.library.artists.items[1];
+        let entry = Entry::new(Source::Artist(1), artist.name.clone(), artist.uri.clone());
+        assert_eq!(entry.row(&app).page, Page::Artist(artist.id.clone()));
+        assert!(entry.round);
+        let show = &app.library.shows.items[0].show;
+        let entry = Entry::new(Source::Show(0), show.name.clone(), show.uri.clone());
+        assert_eq!(entry.row(&app).page, Page::Show(show.id.clone()));
+
+        // A library that shrank in between leaves an empty row, not a crash.
+        app.library.playlists = Loadable::Loaded(Vec::new());
+        assert!(entries.iter().all(|entry| entry.row(&app).image.is_none()));
+        app.backend.shutdown();
     }
 
     #[test]
@@ -3182,8 +3281,9 @@ mod ordering_tests {
         let mut entries = vec![];
         folder_rows(&app, "", &mut entries);
         assert_eq!(entries[0].name, "Ordner");
-        assert_eq!(entries[0].subtitle, "Ordner • 2 Playlists");
-        assert_eq!(entries[0].grid_subtitle, "2 Playlists");
+        let row = entries[0].row(&app);
+        assert_eq!(row.subtitle, "Ordner • 2 Playlists");
+        assert_eq!(row.grid_subtitle, "2 Playlists");
         app.backend.shutdown();
     }
 
