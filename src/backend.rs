@@ -6649,6 +6649,46 @@ async fn handle(
             Vec::new(),
         );
     }
+    // The Web API refuses `spotify:local:` files. A selection that holds one
+    // goes over the session whole, so its songs keep their order.
+    if let ApiRequest::AddToPlaylist {
+        playlist_id,
+        playlist_name,
+        uris,
+        position,
+    } = &request
+        && uris.iter().any(|uri| uri.starts_with("spotify:local:"))
+    {
+        let result = match session_engine {
+            Some(engine) => {
+                let write = session_reads::add_playlist_rows(
+                    engine.session(),
+                    playlist_id,
+                    uris,
+                    *position,
+                );
+                match tokio::time::timeout(SESSION_READ_TIMEOUT, write).await {
+                    Ok(result) => result.map_err(|error| format!("{error:#}")),
+                    Err(_) => Err(
+                        "Spotify took too long to answer. Check the playlist and try again.".into(),
+                    ),
+                }
+            }
+            None => Err(
+                "Adding a local file to a playlist needs local playback. Try again when connected."
+                    .into(),
+            ),
+        };
+        return (
+            ApiResponse::PlaylistItemsChanged {
+                id: playlist_id.clone(),
+                message: format!("Added to {playlist_name}"),
+                added: true,
+                result: result.map_err(|message| ApiError::Status { status: 0, message }),
+            },
+            Vec::new(),
+        );
+    }
     // A duplicate check reads the whole list before the add it guards can
     // start. The session reads the list's URIs a thousand rows at a time;
     // the Web API pages fifty rows with every field, dozens of requests in a
@@ -11144,6 +11184,42 @@ mod session_tests {
             }
         ));
         assert!(expired.is_empty());
+    }
+
+    /// The Web API refuses local files, so without the session a selection
+    /// that holds one is refused whole, and the listener told why.
+    #[tokio::test]
+    async fn adding_a_local_file_without_the_session_explains_what_it_needs() {
+        let api = ApiGateway::new(
+            crate::http::plain_client(),
+            Arc::new(NetActivity::default()),
+        );
+        let (response, _) = handle(
+            &api,
+            &crate::made_for_you::MadeForYou::new(crate::http::Http::default()),
+            &crate::new_releases::NewReleases::new(crate::http::Http::default()),
+            &crate::sonos::Controller::default(),
+            None,
+            &tokio::sync::Semaphore::new(4),
+            ApiRequest::AddToPlaylist {
+                playlist_id: "edit".into(),
+                playlist_name: "Edit".into(),
+                uris: vec![
+                    "spotify:track:one".into(),
+                    "spotify:local:Artist:Album:Song:180".into(),
+                ],
+                position: None,
+            },
+        )
+        .await;
+        assert!(matches!(
+            response,
+            ApiResponse::PlaylistItemsChanged {
+                result: Err(ApiError::Status { message, .. }),
+                added: true,
+                ..
+            } if message == "Adding a local file to a playlist needs local playback. Try again when connected."
+        ));
     }
 
     /// Related artists are read over the session first, and a session error
