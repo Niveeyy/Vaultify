@@ -29,6 +29,8 @@ app='dist/Spotifast Preview.app'
 bash packaging/macos/bundle.sh target/release/spotifast "$app" "$PREVIEW_VERSION"
 # Retain the stable signing identity so its keychain grants remain accessible.
 # macOS runs one Spotifast copy at a time; the preview shares its saved setup.
+# Its own name, not the one InfoPlist.strings gives the stable app.
+rm -r "$app/Contents/Resources/en.lproj"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleName Spotifast Preview' "$app/Contents/Info.plist"
 /usr/libexec/PlistBuddy -c 'Set :CFBundleDisplayName Spotifast Preview' "$app/Contents/Info.plist"
 codesign --force --timestamp --options runtime --sign "$APPLE_SIGNING_IDENTITY" "$app"

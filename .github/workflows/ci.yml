@@ -279,6 +279,9 @@ jobs:
           bash packaging/macos/bundle.sh target/debug/spotifast "$app" "$version"
           executable=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$app/Contents/Info.plist")
           "$app/Contents/MacOS/$executable" --version
+          # Finder must show Vaultify, though the file is Spotifast.app.
+          shown=$(osascript -l JavaScript -e 'function run(argv) { return ObjC.unwrap($.NSFileManager.defaultManager.displayNameAtPath(argv[0])) }' "$app")
+          test "$shown" = Vaultify
           # The bundle promises macOS 11, so a symbol it lacks must be weak
           # or not used at all, or the app dies as it launches (#1595).
           nm -m "$app/Contents/MacOS/$executable" > "$RUNNER_TEMP/spotifast-symbols.txt"

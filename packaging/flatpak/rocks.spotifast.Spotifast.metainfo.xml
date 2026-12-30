@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <component type="desktop-application">
   <id>rocks.spotifast.Spotifast</id>
-  <name>Spotifast</name>
+  <name>Vaultify</name>
   <summary>A native Spotify client</summary>
   <developer id="me.paolino">
     <name>Carmine Paolino</name>
