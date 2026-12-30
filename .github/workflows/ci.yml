@@ -144,8 +144,9 @@ jobs:
       CMAKE_GENERATOR: Ninja
     # A cold mbx cache on Windows (projectM through cmake) needs about 30
     # minutes before the action saves the cache; warm runs take far less.
-    # The arm64 runner has four cores and needs longer from cold.
-    timeout-minutes: 90
+    # The arm64 runner has four cores and needs longer from cold. Intel Macs
+    # have no mbx cache and need over an hour every time.
+    timeout-minutes: 120
     strategy:
       fail-fast: false
       matrix:
@@ -203,9 +204,10 @@ jobs:
         run: mbx test --locked --all-targets --all-features
       - name: Native credential store (dummy grants)
         if: runner.os == 'Windows' || runner.os == 'macOS'
-        # Switching feature sets can relink the test binary on a cold runner.
+        # The features of the step before, so its test binary runs again. Other
+        # features rebuild it, which alone takes over 5 minutes on an Intel Mac.
         timeout-minutes: 5
-        run: mbx test --locked --lib credentials::tests::native_store_round_trip -- --ignored --exact
+        run: mbx test --locked --all-features --lib credentials::tests::native_store_round_trip -- --ignored --exact
       - name: Documentation tests
         run: mbx test --locked --all-features --doc
       # A build can pass while importing Microsoft's C++ runtime, then fail on
