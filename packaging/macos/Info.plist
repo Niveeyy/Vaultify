@@ -3,7 +3,13 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>Vaultify</string>
-    <key>CFBundleDisplayName</key><string>Vaultify</string>
+    <!-- Finder shows the name in InfoPlist.strings (bundle.sh writes it) only
+         while this one is the bundle's file name, Spotifast.app. That file
+         name stays: installed copies look for it in the disk image when they
+         update. -->
+    <key>CFBundleDisplayName</key><string>Spotifast</string>
+    <key>LSHasLocalizedDisplayName</key><true/>
+    <key>CFBundleDevelopmentRegion</key><string>en</string>
     <key>CFBundleIdentifier</key><string>__IDENTIFIER__</string>
     <key>CFBundleExecutable</key><string>__EXECUTABLE__</string>
     <key>CFBundleIconFile</key><string>spotifast</string>
