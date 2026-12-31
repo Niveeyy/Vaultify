@@ -3,7 +3,7 @@ cask "spotifast" do
   sha256 "@MACOS_SHA256@"
 
   url "https://github.com/Niveeyy/spotifast/releases/download/v#{version}/spotifast-v#{version}-macos-universal.dmg"
-  name "Spotifast"
+  name "Vaultify"
   desc "Native Spotify client"
   homepage "https://github.com/Niveeyy/spotifast"
 

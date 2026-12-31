@@ -164,7 +164,6 @@ As of 27 December 2026.
 
 - **Full screen for vertical monitors:** a big cover with the lyrics below it.
 - **Monthly recap:** what you listened to most, local files included.
-- **Your own songs in Spotify playlists:** adding local files to a playlist from inside Vaultify. It is not clear yet whether this is possible.
 
 <br>
 
@@ -192,7 +191,7 @@ The [latest release](https://github.com/Niveeyy/Vaultify/releases/latest) also h
 ## ⚠️ Good to know
 
 - This is a personal, experimental project, tried out by hand mainly on Windows. I may not update it or answer bug reports, so use it at your own risk.
-- Local files are not visible to other Spotify Connect devices.
+- Local files you add to a Spotify playlist are listed on all your devices, but the audio is not uploaded. They play there once the same file, with the same tags, is on that device.
 - The equalizer does not affect Soloist audio on Windows.
 
 ## 🛠️ Build from source

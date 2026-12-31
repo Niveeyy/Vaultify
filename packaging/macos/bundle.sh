@@ -27,6 +27,11 @@ build="${version%%-*}"
 sed -e "s/__VERSION__/$version/g" -e "s/__BUILD__/$build/g" \
     -e "s/__EXECUTABLE__/$executable/g" -e "s/__IDENTIFIER__/$identifier/g" "$here/Info.plist" \
     > "$app/Contents/Info.plist"
+# The name people see. The bundle's file name stays Spotifast.app, see
+# Info.plist. English is the fallback for every other language.
+mkdir -p "$app/Contents/Resources/en.lproj"
+printf '"CFBundleDisplayName" = "Vaultify";\n"CFBundleName" = "Vaultify";\n' \
+    > "$app/Contents/Resources/en.lproj/InfoPlist.strings"
 # Starting in the tray at login: a login item cannot pass --start-hidden, so
 # SMAppService registers this agent from the bundle instead (#122).
 mkdir -p "$app/Contents/Library/LaunchAgents"

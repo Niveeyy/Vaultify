@@ -12,7 +12,7 @@ use crate::theme::{self, Icon};
 
 use super::collection::{
     Hero, HeroArt, Table, ViewOptions, hero, hero_images, prepare_table_view, remember_table_items,
-    songs_and_duration, table, table_items_hit, total_duration,
+    songs_and_duration, table, table_items_hit, table_uris, total_duration,
 };
 use super::widgets;
 
@@ -150,11 +150,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, page_id: &str) {
         },
         revision,
     );
-    let uris: Arc<[String]> = items
-        .iter()
-        .map(|(item, _, _)| item.uri().to_string())
-        .collect::<Vec<_>>()
-        .into();
+    let uris = table_uris(ui.ctx(), &items);
     table(
         app,
         ui,
@@ -250,6 +246,8 @@ fn actions(app: &mut App, ui: &mut egui::Ui, id: &str, uri: &str, playable: bool
 /// Cards of local albums, as an artist page shows them.
 pub(super) fn albums(app: &mut App, ui: &mut egui::Ui, albums: &[LocalAlbum]) {
     let locale = app.locale;
+    let context = app.playing_context_uri();
+    let playing = app.believed_playing();
     widgets::grid(ui, |ui| {
         for album in albums {
             let count = song_count(locale, album.tracks.len());
@@ -257,8 +255,8 @@ pub(super) fn albums(app: &mut App, ui: &mut egui::Ui, albums: &[LocalAlbum]) {
                 Some(year) => format!("{year} • {count}"),
                 None => count,
             };
-            let context_here = app.playing_context_uri().as_deref() == Some(album.uri.as_str());
-            let playing_here = context_here && app.believed_playing();
+            let context_here = context.as_deref() == Some(album.uri.as_str());
+            let playing_here = context_here && playing;
             let card = widgets::card(
                 ui,
                 app,

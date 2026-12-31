@@ -7,15 +7,20 @@ use std::io::{BufRead, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
 
 use serde::Deserialize;
 
 use super::shm::Ring;
+use crate::backend::Waker;
 use crate::vis::AudioTap;
 
 /// The tag the child puts before its event lines, so libprojectM's own
 /// output on the same stream is easy to skip.
 pub const EVENT_PREFIX: &str = "@MD@";
+
+/// How long the app may take to look at where the window was moved to.
+const GEOMETRY_WAIT: Duration = Duration::from_millis(300);
 
 /// What the child reported back, gathered by the reader thread for the app to
 /// take each frame.
@@ -71,15 +76,18 @@ pub struct Host {
     /// Where the shared-memory ring file lives, one per app run.
     shm_path: PathBuf,
     running: Option<Running>,
+    /// Asks the app to look at what the window reported.
+    waker: Waker,
 }
 
 impl Host {
-    pub fn new(tap: Arc<AudioTap>) -> Self {
+    pub fn new(tap: Arc<AudioTap>, waker: Waker) -> Self {
         let shm_path = std::env::temp_dir().join(format!("spotifast-milkdrop-{}.pcm", pid()));
         Self {
             tap,
             shm_path,
             running: None,
+            waker,
         }
     }
 
@@ -157,7 +165,7 @@ impl Host {
         let stdin = process.stdin.take().expect("child stdin was piped");
         let stdout = process.stdout.take().expect("child stdout was piped");
         let reported = Arc::new(Mutex::new(Reported::default()));
-        spawn_reader(stdout, Arc::clone(&reported));
+        spawn_reader(stdout, Arc::clone(&reported), self.waker.clone());
 
         // The child keeps the ring mapped by its own path; this side keeps
         // writing the sound into it.
@@ -282,8 +290,13 @@ impl Drop for Host {
 }
 
 /// Reads the child's stdout, keeping the latest of what it reports and
-/// skipping libprojectM's own output on the same stream.
-fn spawn_reader(stdout: std::process::ChildStdout, reported: Arc<Mutex<Reported>>) {
+/// skipping libprojectM's own output on the same stream. Each report, and the
+/// child's exit, wakes the app, which then needs no polling.
+fn spawn_reader(
+    stdout: impl std::io::Read + Send + 'static,
+    reported: Arc<Mutex<Reported>>,
+    waker: Waker,
+) {
     std::thread::Builder::new()
         .name("milkdrop-reader".into())
         .spawn(move || {
@@ -295,6 +308,17 @@ fn spawn_reader(stdout: std::process::ChildStdout, reported: Arc<Mutex<Reported>
                 };
                 let Ok(event) = serde_json::from_str::<Event>(json) else {
                     continue;
+                };
+                // A window being dragged reports each step; one look a while
+                // later keeps where it ended up.
+                let wait = if event.closed.is_none()
+                    && event.command.is_none()
+                    && event.screen_hz.is_none()
+                    && event.fullscreen.is_none()
+                {
+                    GEOMETRY_WAIT
+                } else {
+                    Duration::ZERO
                 };
                 let mut reported = reported.lock().unwrap_or_else(|p| p.into_inner());
                 if event.closed == Some(true) {
@@ -319,9 +343,16 @@ fn spawn_reader(stdout: std::process::ChildStdout, reported: Arc<Mutex<Reported>
                         reported.commands.push(command);
                     }
                 }
+                drop(reported);
+                if wait.is_zero() {
+                    waker.wake();
+                } else {
+                    waker.wake_after(wait);
+                }
             }
             // Stdout closed: the child is gone.
             reported.lock().unwrap_or_else(|p| p.into_inner()).closed = true;
+            waker.wake();
         })
         .ok();
 }
@@ -352,5 +383,56 @@ mod tests {
         assert_eq!(sane_size([2_621_440.0, 1_966_080.0]), None);
         assert!(sane_position([-1920.0, 40.0]));
         assert!(!sane_position([553_984.0, 1_042_432.0]));
+    }
+
+    /// Reads nothing until its sender is dropped, then ends: a child that
+    /// stays quiet and then exits.
+    struct Quiet(std::sync::mpsc::Receiver<()>);
+
+    impl std::io::Read for Quiet {
+        fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {
+            let _ = self.0.recv();
+            Ok(0)
+        }
+    }
+
+    /// A window that tells `woken` about each frame asked of it.
+    fn window(woken: &std::sync::mpsc::Sender<()>) -> egui::Context {
+        let ctx = egui::Context::default();
+        let woken = woken.clone();
+        ctx.set_request_repaint_callback(move |_| {
+            let _ = woken.send(());
+        });
+        ctx
+    }
+
+    /// The app does not poll: what the window reports, and its closing, each
+    /// ask for a frame.
+    #[test]
+    fn a_report_wakes_the_app() {
+        use std::io::Read;
+        let limit = Duration::from_secs(10);
+        let (woken, wakes) = std::sync::mpsc::channel();
+        let (running, exit) = std::sync::mpsc::channel();
+        let waker = Waker::default();
+        waker.attach(&window(&woken));
+        let reported = Arc::new(Mutex::new(Reported::default()));
+        let said = format!("projectM says\n{EVENT_PREFIX}{{\"command\":\"next\"}}\n");
+        spawn_reader(
+            std::io::Cursor::new(said.into_bytes()).chain(Quiet(exit)),
+            Arc::clone(&reported),
+            waker.clone(),
+        );
+        wakes.recv_timeout(limit).expect("a command wakes the app");
+        {
+            let reported = reported.lock().unwrap();
+            assert_eq!(reported.commands, ["next"]);
+            assert!(!reported.closed);
+        }
+        // A window asked twice before it drew passes on one request only.
+        waker.attach(&window(&woken));
+        drop(running);
+        wakes.recv_timeout(limit).expect("closing wakes the app");
+        assert!(reported.lock().unwrap().closed);
     }
 }

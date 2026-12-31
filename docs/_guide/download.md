@@ -60,9 +60,11 @@ other newer Macs with an Apple chip. **Intel Macs have not been tested yet.**
 
 Download the file ending in `macos-universal.dmg` from the
 [latest release](https://github.com/Niveeyy/Vaultify/releases/latest), open it
-and drag the app, still named `Spotifast`, to Applications. It is not notarized
-by Apple, so macOS blocks it the first time. To allow it, try to open it once,
-then choose **Open Anyway** under **System Settings > Privacy & Security**.
+and drag Vaultify to Applications. The file itself is still called
+`Spotifast.app`, so updates keep working; Finder shows that name only when it is
+set to show all filename extensions. The app is not notarized by Apple, so macOS
+blocks it the first time. To allow it, try to open it once, then choose
+**Open Anyway** under **System Settings > Privacy & Security**.
 
 ## Check a download
 

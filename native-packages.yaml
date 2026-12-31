@@ -138,7 +138,7 @@ nfpm:
 windows:
   signing:
     provider: azure-artifact-signing
-    description: Spotifast
+    description: Vaultify
     publisher: PlentyLabs UG (haftungsbeschränkt) & Co. KG
 targets:
   macos-universal:

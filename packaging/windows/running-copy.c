@@ -45,12 +45,12 @@
 
 /* WixUI's ErrorDlg has room for about seven short lines; keep to five. */
 static const wchar_t REMOVE_QUESTION[] =
-    L"Spotifast is running, so it cannot be removed yet.\r\n\r\n"
+    L"Vaultify is running, so it cannot be removed yet.\r\n\r\n"
     L"Close it now? Yes ends it immediately; unsaved changes may be lost. "
     L"No checks again after you quit it. Cancel keeps it installed.";
 
 static const wchar_t UPDATE_QUESTION[] =
-    L"Spotifast is running, so it cannot be updated yet.\r\n\r\n"
+    L"Vaultify is running, so it cannot be updated yet.\r\n\r\n"
     L"Close it now? Yes ends it immediately; unsaved changes may be lost. "
     L"No checks again after you quit it. Cancel stops the setup.";
 
