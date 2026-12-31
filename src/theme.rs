@@ -164,47 +164,55 @@ impl Palette {
             return Color32::from_rgb(channel, channel, channel);
         }
 
-        let mut hsv = egui::ecolor::Hsva::from_srgb(rgb);
-        if self.dark {
-            // Keep saturation tasteful and darken firmly before blending to neutral black.
-            hsv.s = hsv.s.min(0.62);
-            hsv.v = hsv.v.clamp(0.18, 0.52);
+        // In sRGB, as the eye judges a colour. egui's own `Hsva` is linear,
+        // where a cap on saturation leaves an orange half grey.
+        let (hue, saturation, value) =
+            egui::ecolor::hsv_from_rgb(rgb.map(|channel| f32::from(channel) / 255.0));
+        let srgb = |hsv| {
+            let [r, g, b] = egui::ecolor::rgb_from_hsv(hsv)
+                .map(|channel| (channel.clamp(0.0, 1.0) * 255.0).round() as u8);
+            Color32::from_rgb(r, g, b)
+        };
+        let toned = if self.dark {
+            // Darkening a colour also makes it look duller, so it is saturated
+            // a little past the cover's own to still read as that colour.
+            srgb((hue, (saturation * 1.35).min(0.90), value.clamp(0.24, 0.85)))
         } else {
-            // Soft pastel tint blended toward neutral white in Light Mode.
-            hsv.s = hsv.s.min(0.45);
-            hsv.v = hsv.v.clamp(0.84, 0.98);
-        }
-        let toned = Color32::from(hsv);
+            srgb((hue, (saturation * 1.2).min(0.75), value.clamp(0.84, 0.98)))
+        };
         let neutral_base = if self.dark {
             egui::Rgba::from_rgb(0.015, 0.015, 0.015)
         } else {
             egui::Rgba::from_rgb(0.97, 0.97, 0.97)
         };
-        let art = egui::Rgba::from(toned);
-        let mut mixed = neutral_base * (1.0 - amount) + art * amount;
-        // Clamp final relative luminance for guaranteed text contrast.
-        let lum = 0.2126 * mixed.r() + 0.7152 * mixed.g() + 0.0722 * mixed.b();
+        let luminance = |c: egui::Rgba| 0.2126 * c.r() + 0.7152 * c.g() + 0.0722 * c.b();
+        let mut art = egui::Rgba::from(toned);
         if self.dark {
-            const DARK_MAX_LUM: f32 = 0.075;
+            // The brightest corner stays dark enough for text on it. Capping
+            // the art before the blend keeps the corners apart from each
+            // other instead of levelling them all at the cap.
+            const DARK_MAX_LUM: f32 = 0.095;
+            let lum = luminance(art);
             if lum > DARK_MAX_LUM {
-                let scale = DARK_MAX_LUM / lum.max(f32::EPSILON);
-                mixed =
-                    egui::Rgba::from_rgb(mixed.r() * scale, mixed.g() * scale, mixed.b() * scale);
+                let scale = DARK_MAX_LUM / lum;
+                art = egui::Rgba::from_rgb(art.r() * scale, art.g() * scale, art.b() * scale);
             }
+            Color32::from(neutral_base * (1.0 - amount) + art * amount)
         } else {
-            const LIGHT_MIN_LUM: f32 = 0.68;
+            const LIGHT_MIN_LUM: f32 = 0.62;
+            let mut mixed = neutral_base * (1.0 - amount) + art * amount;
+            let lum = luminance(mixed);
             if lum < LIGHT_MIN_LUM {
                 let t = ((LIGHT_MIN_LUM - lum) / (1.0 - lum).max(f32::EPSILON)).clamp(0.0, 1.0);
-                mixed = egui::Rgba::from_rgb(
-                    mixed.r() + (1.0 - mixed.r()) * t,
-                    mixed.g() + (1.0 - mixed.g()) * t,
-                    mixed.b() + (1.0 - mixed.b()) * t,
-                );
+                mixed = mixed * (1.0 - t) + egui::Rgba::WHITE * t;
             }
+            // Blending with white in linear light turns orange towards pink;
+            // give the pastel the cover's own hue back.
+            let [r, g, b, _] = Color32::from(mixed).to_array();
+            let (_, saturation, value) =
+                egui::ecolor::hsv_from_rgb([r, g, b].map(|channel| f32::from(channel) / 255.0));
+            srgb((hue, saturation, value))
         }
-        let mut out = Color32::from(mixed);
-        out[3] = 255;
-        out
     }
 
     /// Four-corner gradient `[top_left, top_right, bottom_right, bottom_left]`
@@ -215,21 +223,28 @@ impl Palette {
             return [self.window; 4];
         };
         let c0 = colors[0];
-        let c1 = colors.get(1).copied().unwrap_or(c0);
-        let c2 = colors.get(2).copied().unwrap_or(c1);
+        // On a cover led by a colour, the greys of its lettering and photos
+        // would only wash that colour out, so its corners keep to the hues.
+        let colourful = !Self::is_achromatic(c0);
+        let mut others = colors[1..]
+            .iter()
+            .copied()
+            .filter(|rgb| !colourful || !Self::is_achromatic(*rgb));
+        let c1 = others.next().unwrap_or(c0);
+        let c2 = others.next().unwrap_or(c1);
         if self.dark {
             [
-                self.gradient_stop_from_art(c0, 0.72),
-                self.gradient_stop_from_art(c1, 0.48),
-                self.gradient_stop_from_art(c2, 0.24),
+                self.gradient_stop_from_art(c0, 0.98),
+                self.gradient_stop_from_art(c1, 0.62),
+                self.gradient_stop_from_art(c2, 0.28),
                 self.gradient_stop_from_art(c0, 0.12),
             ]
         } else {
             [
-                self.gradient_stop_from_art(c0, 0.62),
-                self.gradient_stop_from_art(c1, 0.42),
-                self.gradient_stop_from_art(c2, 0.24),
-                self.gradient_stop_from_art(c0, 0.12),
+                self.gradient_stop_from_art(c0, 0.95),
+                self.gradient_stop_from_art(c1, 0.66),
+                self.gradient_stop_from_art(c2, 0.36),
+                self.gradient_stop_from_art(c0, 0.18),
             ]
         }
     }
@@ -2124,14 +2139,14 @@ pub(crate) mod tests {
         ] {
             for stop in dark.client_gradient(Some(&[cover])) {
                 assert!(
-                    lum(stop) <= 0.08,
+                    lum(stop) <= 0.10,
                     "dark gradient stop too bright for {cover:?}: lum={}",
                     lum(stop)
                 );
             }
             for stop in light.client_gradient(Some(&[cover])) {
                 assert!(
-                    lum(stop) >= 0.67,
+                    lum(stop) >= 0.61,
                     "light gradient stop too dark for {cover:?}: lum={}",
                     lum(stop)
                 );
@@ -2199,6 +2214,29 @@ pub(crate) mod tests {
             stops[0], stops[2],
             "gradient must vary smoothly across corners"
         );
+    }
+
+    /// The orange of "The Life of Pablo" stays orange: vivid at the top,
+    /// clearly darker at the foot, and never greyed by the cover's black
+    /// lettering and photos.
+    #[test]
+    fn an_orange_cover_gives_a_vivid_orange_gradient() {
+        let orange = [244, 139, 86];
+        let hsv = |rgb: [u8; 3]| {
+            egui::ecolor::hsv_from_rgb(rgb.map(|channel| f32::from(channel) / 255.0))
+        };
+        let (own_hue, ..) = hsv(orange);
+        for (palette, least) in [(Palette::dark(), 0.80), (Palette::light(), 0.25)] {
+            let stops = palette.client_gradient(Some(&[orange, [40, 38, 36], [128, 128, 128]]));
+            assert_eq!(stops, palette.client_gradient(Some(&[orange])));
+            let [first, .., last] = stops.map(|stop| {
+                let (hue, saturation, _) = hsv([stop.r(), stop.g(), stop.b()]);
+                assert!((hue - own_hue).abs() < 0.03, "not orange: {stop:?}");
+                saturation
+            });
+            assert!(first >= least, "washed out: {:?}", stops[0]);
+            assert!(first > last + 0.1, "no contrast: {stops:?}");
+        }
     }
 
     #[test]
