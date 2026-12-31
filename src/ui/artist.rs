@@ -12,7 +12,7 @@ use crate::util;
 use super::collection::{
     Actions, Hero, HeroArt, Table, ViewOptions, actions_row, disabled_actions_row, hero,
     hero_images, liked_row, prepare_table_view, remember_table_items, songs_and_duration, table,
-    table_items_hit, total_duration,
+    table_items_hit, table_uris, total_duration,
 };
 use super::widgets::{self, TrackRow};
 
@@ -589,11 +589,7 @@ pub fn liked_songs(app: &mut App, ui: &mut egui::Ui, id: &str) {
         );
         return;
     }
-    let uris: Arc<[String]> = items
-        .iter()
-        .map(|(item, _, _)| item.uri().to_string())
-        .collect::<Vec<_>>()
-        .into();
+    let uris = table_uris(ui.ctx(), &items);
     let error = app.library.liked.error.clone();
     let can_load_more = app.library.liked.can_load_more() && app.network_reachable;
     // With no song of theirs yet the table has no end to scroll to, so ask

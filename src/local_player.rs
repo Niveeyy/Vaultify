@@ -964,6 +964,11 @@ pub fn scan_folder(folder: &Path, own: &[OwnFolder]) -> ScanResult {
         }
     }
     let index = LocalLibraryIndex::build(meta_list);
+    // Files moved away or deleted are not held for good.
+    META_CACHE
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .retain(|path, _| seen_paths.contains(path) || path.exists());
 
     ScanResult {
         uris,
