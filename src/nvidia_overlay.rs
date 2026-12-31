@@ -8,7 +8,7 @@
 //!
 //! Writing a driver profile needs administrator rights, which Vaultify never
 //! has otherwise. So the first start on a computer with the overlay asks once,
-//! and on a yes a second copy of the program, started with [`WRITE_PROFILE`],
+//! and on a yes a second copy of the program, started with `--nvidia-profile`,
 //! writes the profile behind Windows' own prompt and ends. Reading needs no
 //! rights. Nothing here runs without NVIDIA's overlay installed.
 
