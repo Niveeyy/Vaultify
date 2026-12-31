@@ -54,8 +54,9 @@ or X11.
 
 ## macOS
 
-The Mac app is experimental: it is built automatically, and nobody has tried it
-on a Mac yet. It is made for both Apple silicon and Intel Macs.
+The Mac app is experimental and made for both Apple silicon and Intel Macs. It
+works on a MacBook Neo, including signing in to Spotify, and should work on
+other newer Macs with an Apple chip. **Intel Macs have not been tested yet.**
 
 Download the file ending in `macos-universal.dmg` from the
 [latest release](https://github.com/Niveeyy/Vaultify/releases/latest), open it

@@ -16,7 +16,7 @@ The easiest way to change something here is to fork it yourself.
 - Never share a Spotify Client ID. Everyone registers their own.
 - Credentials must never appear in logs or commits. Do not commit personal data or music files.
 - Keep memory, CPU and idle work low, and keep network and disk waits off the UI thread.
-- Do not break Linux or macOS on purpose. This fork has only been tested on Windows.
+- Do not break Linux or macOS on purpose. This fork is mainly tested on Windows.
 
 ## Pull requests
 
