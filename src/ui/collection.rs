@@ -664,6 +664,29 @@ pub fn remember_table_items(
     items
 }
 
+/// The URIs of `items` in order, for a table that plays its own rows. Made
+/// again only when the rows are, not every frame.
+///
+/// Only the table drawn last is held. Its rows are held weakly: they are let
+/// go of with their page, and rows changed in place through
+/// [`Arc::make_mut`] move to a new allocation, so they never match the old
+/// ones.
+pub(super) fn table_uris(ctx: &egui::Context, items: &Arc<Vec<TableItem>>) -> Arc<[String]> {
+    type Held = (std::sync::Weak<Vec<TableItem>>, Arc<[String]>);
+    let id = egui::Id::unique("table-uris");
+    if let Some((rows, uris)) = ctx.data(|data| data.get_temp::<Held>(id))
+        && std::ptr::eq(rows.as_ptr(), Arc::as_ptr(items))
+    {
+        return uris;
+    }
+    let uris: Arc<[String]> = items
+        .iter()
+        .map(|(item, _, _)| item.uri().to_string())
+        .collect();
+    ctx.data_mut(|data| data.insert_temp::<Held>(id, (Arc::downgrade(items), Arc::clone(&uris))));
+    uris
+}
+
 /// Cached table rows for one page. Rebuilt only when the source list,
 /// contributor names, or page generation change, not every frame.
 ///
@@ -3113,11 +3136,7 @@ pub fn top_songs(app: &mut App, ui: &mut egui::Ui) {
                 .collect();
             remember_table_items(app, Page::TopSongs, generation, generation, names, rows)
         };
-    let uris: Arc<[String]> = items
-        .iter()
-        .map(|(item, _, _)| item.uri().to_string())
-        .collect::<Vec<_>>()
-        .into();
+    let uris = table_uris(ui.ctx(), &items);
     table(
         app,
         ui,
@@ -4243,17 +4262,12 @@ pub fn liked(app: &mut App, ui: &mut egui::Ui) {
         actions_row(app, ui, actions, Some(&mut filter));
     }
     ui.data_mut(|data| data.insert_temp(filter_id, filter.clone()));
-    let uris: Arc<[String]> = items
-        .iter()
-        .map(|(item, _, _)| item.uri().to_string())
-        .collect::<Vec<_>>()
-        .into();
     let context = match collection_uri {
         Some(uri) => RowContext::Context {
             uri,
             editable_playlist: None,
         },
-        None => RowContext::Uris(uris),
+        None => RowContext::Uris(table_uris(ui.ctx(), &items)),
     };
     let loading = app.library.liked.loading;
     let error = app.library.liked.error.clone();
@@ -7794,6 +7808,32 @@ mod tests {
             "the page scrolled: {:?}",
             first_shown(&tree)
         );
+    }
+
+    /// A table that plays its own rows keeps one list of URIs while its rows
+    /// stay the same, and never plays the list of rows that were replaced or
+    /// changed in place.
+    #[test]
+    fn a_tables_uris_are_kept_until_its_rows_change() {
+        let ctx = egui::Context::default();
+        let mut items = Arc::new(make_test_tracks());
+        let listed = |items: &Arc<Vec<TableItem>>| -> Vec<String> {
+            let rows = items.iter();
+            rows.map(|(item, _, _)| item.uri().to_string()).collect()
+        };
+        let first = table_uris(&ctx, &items);
+        assert_eq!(first[..], listed(&items)[..]);
+        assert!(Arc::ptr_eq(&first, &table_uris(&ctx, &items)));
+
+        let row = items[0].clone();
+        Arc::make_mut(&mut items).push(row);
+        let longer = table_uris(&ctx, &items);
+        assert_eq!(longer.len(), first.len() + 1);
+        assert_eq!(longer[..], listed(&items)[..]);
+
+        let other = Arc::new(make_large_tracks(3));
+        assert_eq!(table_uris(&ctx, &other)[..], listed(&other)[..]);
+        assert_eq!(table_uris(&ctx, &items)[..], listed(&items)[..]);
     }
 
     #[test]

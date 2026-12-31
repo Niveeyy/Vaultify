@@ -13,7 +13,7 @@ use crate::util;
 
 use super::collection::{
     Actions, Hero, HeroArt, Table, actions_row, hero, hero_images, remember_table_items,
-    songs_and_duration, table, table_items_hit,
+    songs_and_duration, table, table_items_hit, table_uris,
 };
 use super::widgets;
 
@@ -142,11 +142,7 @@ pub fn radio(app: &mut App, ui: &mut egui::Ui, seed: &str) {
             remember_table_items(app, key.clone(), generation, generation, names, rows)
         }
     };
-    let uris: Arc<[String]> = items
-        .iter()
-        .map(|(item, _, _)| item.uri().to_string())
-        .collect::<Vec<_>>()
-        .into();
+    let uris = table_uris(ui.ctx(), &items);
     actions_row(
         app,
         ui,

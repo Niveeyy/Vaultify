@@ -1208,6 +1208,9 @@ pub struct App {
     /// `Drop` stops the child when the app does.
     #[cfg(feature = "milkdrop")]
     milkdrop_host: Option<crate::milkdrop::host::Host>,
+    /// Wakes the app when MilkDrop's window reports something.
+    #[cfg(feature = "milkdrop")]
+    milkdrop_waker: Waker,
     /// MilkDrop's frames for a skin's pane; `None` until one first shows.
     #[cfg(feature = "milkdrop")]
     milkdrop_pane: Option<crate::milkdrop::pane::Stream>,
@@ -2037,6 +2040,8 @@ impl App {
             milkdrop_pos: session.milkdrop_pos,
             #[cfg(feature = "milkdrop")]
             milkdrop_host: None,
+            #[cfg(feature = "milkdrop")]
+            milkdrop_waker: waker.clone(),
             #[cfg(feature = "milkdrop")]
             milkdrop_pane: None,
             milkdrop_backdrop,
@@ -6277,7 +6282,7 @@ impl App {
 
     /// Syncs MilkDrop settings and receives window state and commands.
     #[cfg(feature = "milkdrop")]
-    fn sync_milkdrop(&mut self, ctx: &egui::Context) {
+    fn sync_milkdrop(&mut self) {
         let presets = self.dirs.milkdrop_dir();
         let open = self.plain_milkdrop_wanted();
         let size = self.settings.milkdrop_size;
@@ -6297,7 +6302,10 @@ impl App {
         });
         if self.milkdrop_host.is_none() {
             let tap = std::sync::Arc::clone(&self.winamp.tap);
-            self.milkdrop_host = Some(crate::milkdrop::host::Host::new(tap));
+            self.milkdrop_host = Some(crate::milkdrop::host::Host::new(
+                tap,
+                self.milkdrop_waker.clone(),
+            ));
         }
         let poll = {
             let host = self.milkdrop_host.as_mut().expect("the host was just made");
@@ -6330,10 +6338,6 @@ impl App {
         }
         if let Some(hz) = poll.screen_hz {
             self.learn_screen_hz(hz);
-        }
-        // Poll the child while the main window is otherwise idle.
-        if self.settings.milkdrop_open {
-            ctx.request_repaint_after(std::time::Duration::from_millis(300));
         }
     }
 
@@ -19794,7 +19798,7 @@ impl App {
         // Poll it before applying actions because its keys produce actions.
         #[cfg(feature = "milkdrop")]
         {
-            self.sync_milkdrop(ctx);
+            self.sync_milkdrop();
             self.sync_milkdrop_pane(ctx);
         }
         self.apply_actions(ctx);
@@ -20153,11 +20157,12 @@ impl App {
     /// sleeps until the soonest repaint the tick asked for, and
     /// `schedule_next_pass` asks for the next pass, the timers in `tick`
     /// among them. MilkDrop's window outlives the main one and is polled
-    /// every tick. Tray clicks, menu picks, media keys and backend events
-    /// wake the loop at once.
+    /// every tick, in builds that have one: the setting may still be on
+    /// from a build that did. Tray clicks, menu picks, media keys and
+    /// backend events wake the loop at once.
     fn headless_wait(&self) -> fastframe_shell::Headless {
         use fastframe_shell::{HEADLESS_TICK, Headless};
-        if self.settings.milkdrop_open {
+        if cfg!(feature = "milkdrop") && self.settings.milkdrop_open {
             Headless::WaitFor(HEADLESS_TICK)
         } else {
             Headless::Wait
@@ -36351,7 +36356,12 @@ mod tests {
         assert_eq!(app.headless_wait(), Headless::Wait);
 
         app.settings.milkdrop_open = true;
-        assert_eq!(app.headless_wait(), Headless::WaitFor(HEADLESS_TICK));
+        let wait = if cfg!(feature = "milkdrop") {
+            Headless::WaitFor(HEADLESS_TICK)
+        } else {
+            Headless::Wait
+        };
+        assert_eq!(app.headless_wait(), wait);
     }
 
     /// A headless tick asks the shell for its next pass as a repaint, the
