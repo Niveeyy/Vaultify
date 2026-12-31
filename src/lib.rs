@@ -43,6 +43,7 @@ pub mod model;
 pub mod motion;
 pub mod new_releases;
 pub mod notch;
+pub mod nvidia_overlay;
 pub mod opener;
 pub mod own_lyrics;
 pub mod paths;

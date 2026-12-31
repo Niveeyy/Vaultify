@@ -1,3 +1,4 @@
+src/nvidia_overlay/win.rs
 src/ui/sidebar.rs
 src/i18n.rs
 src/ui/player_bar.rs

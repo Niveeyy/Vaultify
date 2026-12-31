@@ -356,6 +356,9 @@ pub(crate) fn run() -> eframe::Result<()> {
     // helper, which installs and exits; otherwise the receipt and error an
     // update relaunch carries are taken out of the arguments.
     let launch = fastframe_update::intercept(&spotifast::updates::CONFIG);
+    // The elevated copy that writes NVIDIA's driver profile, and nothing else.
+    #[cfg(windows)]
+    spotifast::nvidia_overlay::write_profile_and_exit();
     // Before any output is listed or opened.
     spotifast::sink::name_in_mixers();
     // A MilkDrop child launch is a bare visualiser window, not the app: it has
@@ -635,6 +638,12 @@ pub(crate) fn run() -> eframe::Result<()> {
     let start_hidden = start_hidden(cli.start_hidden, link_given, demo, receipt_shown);
     #[cfg(not(feature = "demo"))]
     let start_hidden = start_hidden(cli.start_hidden, link_given, false, receipt_shown);
+    // Before a window opens, and never at a start in the tray: nobody is
+    // waiting for a question then.
+    #[cfg(windows)]
+    if guarded && !start_hidden {
+        spotifast::nvidia_overlay::keep_off(app.locale, &app.dirs.state);
+    }
     // From here a polite SIGTERM quits like Quit, stopping Soloist and
     // saving the state, rather than ending the process where it stands.
     spotifast::terminate::listen(waker.clone());
