@@ -113,12 +113,13 @@ A soft gradient based on the current album cover fills the entire window and fad
 
 <h2><img src="docs/fork/banner-changes.webp" alt="What changed and what’s next" width="100%"></h2>
 
-As of 27 December 2026.
+As of 31 December 2026.
 
 ### ✅ Released
 
 | Version | What changed |
 | --- | --- |
+| [1.2.0](https://github.com/Niveeyy/Vaultify/releases/tag/v1.2.0) | Your own songs in Spotify playlists, stronger cover colours, smoother long lists, and no NVIDIA overlay on Vaultify. Details below |
 | [1.1.0](https://github.com/Niveeyy/Vaultify/releases/tag/v1.1.0) | Your own lyrics from a file, a Stream Deck plugin, and less memory use with local covers. Details below |
 | [1.0.0](https://github.com/Niveeyy/Vaultify/releases/tag/v1.0.0) | New layout, your own artist profile, a panel for the playing song, a new logo, the changes from Spotifast 0.18.1 beta 3, and a first experimental Mac download. Details below |
 | [0.18.102](https://github.com/Niveeyy/Vaultify/releases/tag/v0.18.102) | New name: Vaultify. Magenta login screen, credit to the original in the app, first experimental Linux build |
@@ -130,6 +131,14 @@ As of 27 December 2026.
 
 - The volume no longer resets when switching between local and streamed songs.
 - Automatic updates come from this fork, so the original app no longer replaces it.
+
+### 📦 New in 1.2.0
+
+- **Your own songs in Spotify playlists:** add local files, or whole local albums, to a Spotify playlist. They show up on your other devices, too, and play there once the same file is on that device. The audio is never uploaded ([#29](https://github.com/Niveeyy/Vaultify/pull/29)).
+- **Stronger colours:** the gradient behind the app is as vivid as the cover, with more contrast ([#33](https://github.com/Niveeyy/Vaultify/pull/33)).
+- **Smoother:** long lists and the library need less work while you scroll ([#30](https://github.com/Niveeyy/Vaultify/pull/30)).
+- **NVIDIA overlay (Windows):** Vaultify asks once whether to keep it off the app, so that its FPS display stays with your game ([#31](https://github.com/Niveeyy/Vaultify/pull/31)).
+- **Its own name:** the Mac app and the installers now say Vaultify instead of Spotifast ([#28](https://github.com/Niveeyy/Vaultify/pull/28)).
 
 ### 📦 New in 1.1.0
 
