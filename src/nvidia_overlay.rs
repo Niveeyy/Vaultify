@@ -21,8 +21,10 @@ mod win;
 pub use win::{keep_off, write_profile_and_exit};
 
 /// The one argument of the elevated copy.
-pub const WRITE_PROFILE: &str = "--nvidia-profile";
+#[cfg(windows)]
+const WRITE_PROFILE: &str = "--nvidia-profile";
 
+#[cfg(any(windows, test))]
 /// What an earlier start left in its marker file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Asked {
@@ -35,9 +37,12 @@ enum Asked {
     Written,
 }
 
+#[cfg(any(windows, test))]
 const LEAVE_ALONE: &str = "leave alone";
+#[cfg(any(windows, test))]
 const WRITTEN: &str = "written";
 
+#[cfg(any(windows, test))]
 impl Asked {
     fn read(marker: Option<&str>) -> Self {
         match marker.map(str::trim) {
